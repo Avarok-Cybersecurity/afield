@@ -1,0 +1,74 @@
+# GeoHarness's project-site generator (adapter project) reads this file: the values it cannot derive
+# from Cargo.toml, geoharness.toml, the generated .avarok/site.json or the committed benchmark
+# results. Reference: GeoHarness docs/project-sites.md.
+
+contact = "contact@avarok.net"
+installCommand = "cargo install --locked cargo-afield@=0.1.0"
+docsDirs = ["docs", "docs/design"]
+docsDescription = "The {name} documentation: commands and configuration, what each connection needs, how unchanged files are found, how it is tested, and the benchmark method."
+homeCards = ["How it works", "What this does not prove"]
+
+[software]
+programmingLanguage = ["Rust"]
+applicationSubCategory = "Cargo subcommand"
+
+[hero]
+headline = "Your Rust tests, on the device they are for."
+lede = "cargo afield test builds here, sends what changed over one connection, runs on an Android device, an SSH host or the iOS Simulator, and brings the result back. With cargo-nextest, coverage and several devices at once. No dependencies, no unsafe code."
+actions = [
+  { label = "Get started", href = "/#quick-start" },
+  { label = "See the benchmarks", href = "/#benchmarks" },
+]
+migration = [
+  "# Coming from cargo-dinghy: one word",
+  "- cargo dinghy -d emulator-5554 test",
+  "+ cargo afield -d emulator-5554 test",
+]
+
+[[stats]]
+label = "dependencies"
+sub = "all levels, default features; cargo-dinghy 0.8.6 has 96"
+value = "0"
+
+[[stats]]
+label = "connection per device"
+sub = "opened once, before cargo starts, and used for every test program"
+value = "1"
+
+[[stats]]
+label = "faster than cargo-dinghy 0.8.6"
+sub = "{ours} vs {theirs} ms · semver's own tests again, on an Android emulator"
+from = { file = "bench/results/android.jsonl", key = "tool", where = { workload = "semver" }, metric = "ms", ours = "afield", theirs = "dinghy", better = "lower" }
+
+[bench]
+file = "bench/results/android.jsonl"
+key = "tool"
+where = { workload = "semver" }
+metric = "ms"
+title = "The tests of the semver crate, run again on an Android emulator"
+caption = "Median of {runs} whole commands on an {cpu}. Suites whose tests take long gain less."
+unit = "ms, lower is better"
+rows = [
+  { match = "afield", label = "afield 0.1.0", ours = true },
+  { match = "dinghy", label = "cargo-dinghy 0.8.6", ours = false },
+]
+
+[[nav]]
+label = "Docs"
+href = "/docs/"
+
+[[nav]]
+label = "Benchmarks"
+href = "/#benchmarks"
+
+[[nav]]
+label = "Compatibility"
+href = "/docs/compat/"
+
+[[nav]]
+label = "GitHub"
+href = "{repo}"
+
+[[nav]]
+label = "crates.io"
+href = "https://crates.io/crates/cargo-afield"

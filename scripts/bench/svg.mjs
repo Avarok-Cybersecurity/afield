@@ -1,15 +1,17 @@
 // Draws one horizontal grouped-bar chart (linear scale from zero, seconds, lower is better) as SVG text.
+import { fmtCell } from './data.mjs';
+
 const THEMES = {
   light: { surface: '#fcfcfb', text: '#16201a', muted: '#4f5d54', grid: '#dfe5e0', colors: ['#2f6b4a', '#a3aca6'] },
   dark: { surface: '#111814', text: '#ecf4ee', muted: '#acbdb1', grid: '#29352d', colors: ['#8ad6a8', '#66736a'] },
 };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** groups: [{ label, values: [milliseconds or null] }], series: [label]. */
+/** groups: [{ label, values: [cell of data.mjs] }], series: [label]. */
 export function barChart({ title, subtitle, groups, series, theme }) {
   const t = THEMES[theme];
   const W = 900, left = 240, right = 90, top = 76, barH = 15, gap = 3, groupGap = 16;
-  const highest = Math.max(...groups.flatMap((g) => g.values.map((v) => v ?? 0))) / 1000;
+  const highest = Math.max(...groups.flatMap((g) => g.values.map((v) => v.ms ?? 0))) / 1000;
   const step = [0.25, 0.5, 1, 2, 5, 10, 20].find((s) => highest / s <= 7) ?? 50;
   const hi = Math.ceil(highest / step) * step;
   const x = (v) => left + (v / hi) * (W - left - right);
@@ -30,12 +32,11 @@ export function barChart({ title, subtitle, groups, series, theme }) {
   groups.forEach((g, gi) => {
     const y0 = top + gi * groupH;
     out.push(`<text x="${left - 10}" y="${y0 + barH + 5}" font-size="13" text-anchor="end" fill="${t.text}">${esc(g.label)}</text>`);
-    g.values.forEach((value, si) => {
+    g.values.forEach((c, si) => {
       const y = y0 + si * (barH + gap);
-      const w = value === null ? 0 : Math.max(1, x(value / 1000) - left);
+      const w = c.ms === null ? 0 : Math.max(1, x(c.ms / 1000) - left);
       if (w > 0) out.push(`<rect x="${left}" y="${y}" width="${w.toFixed(1)}" height="${barH}" rx="2" fill="${t.colors[si]}"/>`);
-      const said = value === null ? 'ends with an error' : `${(value / 1000).toFixed(2)} s`;
-      out.push(`<text x="${(left + w + 6).toFixed(1)}" y="${y + barH - 3}" font-size="11" fill="${t.muted}">${said}</text>`);
+      out.push(`<text x="${(left + w + 6).toFixed(1)}" y="${y + barH - 3}" font-size="11" fill="${t.muted}">${fmtCell(c)}</text>`);
     });
   });
   series.forEach((label, si) => {

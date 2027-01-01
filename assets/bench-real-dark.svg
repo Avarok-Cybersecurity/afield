@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 438" width="900" height="438" role="img" aria-label="Published crates on Android">
+<rect width="900" height="438" fill="#111814"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="20" y="30" font-size="18" font-weight="600" fill="#ecf4ee">Published crates on Android</text>
+<text x="20" y="52" font-size="13" fill="#acbdb1">Android emulator; seconds for the whole command, lower is better</text>
+<line x1="240.0" y1="70" x2="240.0" y2="394" stroke="#29352d"/>
+<text x="240.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">0 s</text>
+<line x1="354.0" y1="70" x2="354.0" y2="394" stroke="#29352d"/>
+<text x="354.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">1 s</text>
+<line x1="468.0" y1="70" x2="468.0" y2="394" stroke="#29352d"/>
+<text x="468.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">2 s</text>
+<line x1="582.0" y1="70" x2="582.0" y2="394" stroke="#29352d"/>
+<text x="582.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">3 s</text>
+<line x1="696.0" y1="70" x2="696.0" y2="394" stroke="#29352d"/>
+<text x="696.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">4 s</text>
+<line x1="810.0" y1="70" x2="810.0" y2="394" stroke="#29352d"/>
+<text x="810.0" y="408" font-size="11" text-anchor="middle" fill="#acbdb1">5 s</text>
+<text x="230" y="96" font-size="13" text-anchor="end" fill="#ecf4ee">semver, again</text>
+<rect x="240" y="76" width="25.2" height="15" rx="2" fill="#8ad6a8"/>
+<text x="271.2" y="88" font-size="11" fill="#acbdb1">0.22 s</text>
+<rect x="240" y="94" width="110.5" height="15" rx="2" fill="#66736a"/>
+<text x="356.5" y="106" font-size="11" fill="#acbdb1">0.97 s</text>
+<text x="230" y="148" font-size="13" text-anchor="end" fill="#ecf4ee">semver, after an edit</text>
+<rect x="240" y="128" width="48.7" height="15" rx="2" fill="#8ad6a8"/>
+<text x="294.7" y="140" font-size="11" fill="#acbdb1">0.43 s</text>
+<rect x="240" y="146" width="131.9" height="15" rx="2" fill="#66736a"/>
+<text x="377.9" y="158" font-size="11" fill="#acbdb1">1.16 s</text>
+<text x="230" y="200" font-size="13" text-anchor="end" fill="#ecf4ee">semver, first run</text>
+<rect x="240" y="180" width="53.1" height="15" rx="2" fill="#8ad6a8"/>
+<text x="299.1" y="192" font-size="11" fill="#acbdb1">0.47 s</text>
+<rect x="240" y="198" width="139.9" height="15" rx="2" fill="#66736a"/>
+<text x="385.9" y="210" font-size="11" fill="#acbdb1">1.23 s</text>
+<text x="230" y="252" font-size="13" text-anchor="end" fill="#ecf4ee">byteorder, again</text>
+<rect x="240" y="232" width="32.9" height="15" rx="2" fill="#8ad6a8"/>
+<text x="278.9" y="244" font-size="11" fill="#acbdb1">0.29 s</text>
+<rect x="240" y="250" width="55.1" height="15" rx="2" fill="#66736a"/>
+<text x="301.1" y="262" font-size="11" fill="#acbdb1">0.48 s</text>
+<text x="230" y="304" font-size="13" text-anchor="end" fill="#ecf4ee">bytes, again</text>
+<rect x="240" y="284" width="264.3" height="15" rx="2" fill="#8ad6a8"/>
+<text x="510.3" y="296" font-size="11" fill="#acbdb1">2.32 s</text>
+<rect x="240" y="302" width="507.5" height="15" rx="2" fill="#66736a"/>
+<text x="753.5" y="314" font-size="11" fill="#acbdb1">4.45 s</text>
+<text x="230" y="356" font-size="13" text-anchor="end" fill="#ecf4ee">regex, again</text>
+<rect x="240" y="336" width="99.1" height="15" rx="2" fill="#8ad6a8"/>
+<text x="345.1" y="348" font-size="11" fill="#acbdb1">0.87 s</text>
+<rect x="240" y="354" width="140.9" height="15" rx="2" fill="#66736a"/>
+<text x="386.9" y="366" font-size="11" fill="#acbdb1">1.24 s</text>
+<rect x="20" y="422" width="10" height="10" rx="2" fill="#8ad6a8"/>
+<text x="34" y="431" font-size="11" fill="#ecf4ee">afield 0.1.0</text>
+<rect x="190" y="422" width="10" height="10" rx="2" fill="#66736a"/>
+<text x="204" y="431" font-size="11" fill="#ecf4ee">cargo-dinghy 0.8.6</text>
+</g></svg>

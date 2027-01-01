@@ -1,0 +1,59 @@
+# afield
+
+> afield is a cargo subcommand that runs the tests, benches and programs of a Rust project on another
+> device: Android over ADB, any SSH host, or the iOS Simulator. It builds on your computer, sends only
+> what changed over one connection, and works with cargo-nextest and cargo-llvm-cov. It has no
+> dependencies and no unsafe code.
+
+Package: cargo-afield; crates.io https://crates.io/crates/cargo-afield
+Command: cargo afield
+Version: 0.1.0
+Install: cargo install --locked cargo-afield@=0.1.0
+Dependencies: 0 on all levels with default features (cargo-dinghy 0.8.6: 96); docs/DEPENDENCIES.md
+License: MIT OR Apache-2.0
+Repository: https://github.com/Avarok-Cybersecurity/afield
+Website: https://afield.avarok.net
+Published by: Avarok Cybersecurity (https://github.com/Avarok-Cybersecurity)
+Rust: 1.88 or newer; Linux, macOS, Windows
+
+## Use
+
+    cargo afield test                          # the one Android device that is connected
+    cargo afield -d emulator-5554 bench        # by serial number
+    cargo afield -d pi@board.local test        # an SSH host
+    cargo afield -d sim test                   # the iOS Simulator
+    cargo afield --all nextest run             # every device, with cargo-nextest
+    cargo afield --all --split test            # each test program on one device
+    cargo afield llvm-cov --lcov --output-path c.info
+    cargo afield --pull 'results/*.json' run
+
+## Needs
+
+- Android: adb and an NDK, r23 or newer; the device runs Android 7 or newer; no root.
+- SSH: ssh here; sh and tar there.
+- iOS Simulator: macOS with Xcode. Real iPhones are not supported; cargo-dinghy supports them.
+
+## Coming from cargo-dinghy
+
+Write cargo afield for cargo dinghy. It reads .dinghy.toml, dinghy.toml and .dinghyignore, and the
+dinghy-test crate works. cargo-dinghy's own test workspace passes unmodified, in CI. Who needs real
+iPhones, tvOS, watchOS or script devices should stay with cargo-dinghy.
+
+## Speed (GitHub runner, INTEL(R) XEON(R) PLATINUM 8573C, 4 cores, median of 7 whole commands)
+
+- Android emulator, second run: semver 4.4x (0.22 s vs 0.97 s), bytes 1.9x (2.32 s vs 4.45 s), regex
+  1.4x (0.87 s vs 1.24 s), byteorder 1.7x (0.29 s vs 0.48 s), large 5.3x (0.34 s vs 1.80 s).
+- SSH on the same computer, second run: semver 9.2x (0.25 s vs 2.29 s), bytes 5.8x (1.19 s vs 6.84
+  s), regex 2.7x (0.51 s vs 1.36 s), byteorder 2.5x (0.23 s vs 0.57 s), large 13.1x (0.32 s vs 4.15
+  s).
+- Weakest: --no-run over SSH, 0.13 s vs 0.06 s.
+- The tests themselves take as long as before.
+- Raw data: bench/results/android.jsonl, bench/results/ssh.jsonl
+
+## Docs
+
+- README: https://github.com/Avarok-Cybersecurity/afield#readme
+- Compatibility: https://github.com/Avarok-Cybersecurity/afield/blob/main/docs/COMPAT.md
+- Design: https://github.com/Avarok-Cybersecurity/afield/blob/main/docs/DESIGN.md
+- Dependencies: https://github.com/Avarok-Cybersecurity/afield/blob/main/docs/DEPENDENCIES.md
+- Benchmark method: https://github.com/Avarok-Cybersecurity/afield/blob/main/docs/design/05-bench.md
