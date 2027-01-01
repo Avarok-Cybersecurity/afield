@@ -11,7 +11,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 - `cargo afield <cargo subcommand>`: `test`, `bench`, `run`, and cargo-nextest and cargo-llvm-cov,
   with the programs running on a device.
-- Android over ADB, through the adb server or directly by USB and TCP; SSH hosts; the iOS Simulator.
+- Android through the adb server; SSH hosts; the iOS Simulator.
+- No dependencies. The optional feature `direct` adds USB and TCP without an adb server.
 - One connection per device for the whole command, and unchanged files are not sent again.
 - Several devices at once: each runs everything, or they share the work with `--split`.
 - Coverage data and other results come back to this computer.

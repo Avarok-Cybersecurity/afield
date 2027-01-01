@@ -1,60 +1,67 @@
 //! Following one running program, and stopping it when nobody waits for it any more.
 
+use super::caller::Caller;
 use super::engine::Kind;
-use crate::device::{Event, Input, Process, simulator};
+use crate::device::{Event, Events, Input, QUEUE, Started, simulator};
 use crate::error::{Error, Result};
 use crate::script::{FirstLine, stop};
-use tokio::sync::mpsc;
+use std::sync::mpsc::{Receiver, sync_channel};
 
-/// Pass input and output on until the program ends. The output starts with the process number, by
-/// which a program nobody waits for is killed.
-pub async fn follow(
-    mut process: Process,
-    mut input: Option<mpsc::Receiver<Input>>,
-    out: &mpsc::Sender<Event>,
+/// Takes what a program says; `false` when nobody reads it.
+pub type Sink<'a> = dyn FnMut(Event) -> bool + 'a;
+
+/// Give the program its input: `None` in the queue is the end of it.
+fn feed(mut to: Box<dyn Input>, from: &Receiver<Option<Vec<u8>>>) {
+    while let Ok(Some(bytes)) = from.recv() {
+        // The program may end without reading everything; its exit status tells the story.
+        if to.data(&bytes).is_err() {
+            return;
+        }
+    }
+    to.end();
+}
+
+/// Start a program and pass input and output on until it ends. The output starts with the process
+/// number, by which a program nobody waits for is killed.
+pub fn follow(
+    start: impl FnOnce(Events) -> Result<Started>,
+    input: Option<Receiver<Option<Vec<u8>>>>,
+    caller: &Caller,
+    out: &mut Sink<'_>,
     kind: &Kind,
 ) -> Result<i32> {
+    let (to, events) = sync_channel(QUEUE);
+    let (mut stdin, _closer) = start(to.clone())?;
+    caller.attach(to);
+    match input {
+        Some(from) => drop(std::thread::spawn(move || feed(stdin, &from))),
+        None => stdin.end(),
+    }
     let mut first = FirstLine::default();
     let mut number = None;
-    if input.is_none() {
-        // A program that has ended already needs no end of input.
-        let _ = process.input.send(Input::End).await;
-    }
-    loop {
-        let event = tokio::select! {
-            () = out.closed() => break,
-            next = async { match &mut input { Some(from) => from.recv().await, None => std::future::pending().await } } => {
-                let next = next.unwrap_or(Input::End);
-                if next == Input::End {
-                    input = None;
-                }
-                let _ = process.input.send(next).await;
-                continue;
-            }
-            event = process.events.recv() => event,
-        };
+    for event in &events {
         let event = match event {
-            Some(Event::Exit(status)) => return Ok(status),
-            Some(Event::Lost(why)) => return Err(Error::new(why)),
-            None => return Err(Error::new("the device closed the connection")),
-            Some(Event::Out(bytes)) => {
+            Event::Exit(status) => return Ok(status),
+            Event::Lost(why) => return Err(Error::new(why)),
+            Event::Unwanted => break,
+            Event::Out(bytes) => {
                 let (rest, found) = first.push(&bytes);
                 number = number.or(found);
-                let rest = bytes.slice_ref(rest);
                 if rest.is_empty() {
                     continue;
                 }
+                let rest = if rest.len() == bytes.len() { bytes } else { rest.to_vec() };
                 Event::Out(rest)
             }
-            Some(event) => event,
+            event @ Event::Err(_) => event,
         };
-        if out.send(event).await.is_err() {
+        if !out(event) {
             break;
         }
     }
     match (kind, number) {
-        (Kind::Shell(device, _), Some(number)) => drop(device.output(&stop(number)).await?),
-        (Kind::Simulator(..), Some(number)) => simulator::stop(number).await?,
+        (Kind::Shell(device, _), Some(number)) => drop(device.output(&stop(number))?),
+        (Kind::Simulator(..), Some(number)) => simulator::stop(number)?,
         (_, None) => {}
     }
     Err(Error::new("stopped"))

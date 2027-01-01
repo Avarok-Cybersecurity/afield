@@ -26,7 +26,7 @@ jobs:
         with:
           targets: x86_64-linux-android
       - run: cargo install --locked --path .
-      - run: cargo install --locked cargo-dinghy@0.8.6 cargo-nextest@0.9.143
+      - run: cargo install --locked cargo-dinghy@=0.8.6 cargo-nextest@=0.9.143
       - name: Let this user start virtual machines
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

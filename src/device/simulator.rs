@@ -1,9 +1,9 @@
 //! The iOS Simulator: programs run on this Mac, so nothing needs to be copied.
 
-use super::{Process, local};
+use super::{Events, Started, local};
 use crate::error::{Context, Error, Result};
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
+use std::process::{Command, Stdio};
 
 /// A simulated device that is booted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,11 +41,11 @@ pub fn read_booted(listing: &str) -> Vec<Simulator> {
 }
 
 /// List the booted devices; none where there is no Xcode.
-pub async fn list() -> Result<Vec<Simulator>> {
+pub fn list() -> Result<Vec<Simulator>> {
     if !cfg!(target_os = "macos") {
         return Ok(Vec::new());
     }
-    let output = Command::new("xcrun").args(["simctl", "list", "devices", "booted"]).output().await?;
+    let output = Command::new("xcrun").args(["simctl", "list", "devices", "booted"]).output()?;
     Ok(read_booted(&String::from_utf8_lossy(&output.stdout)))
 }
 
@@ -55,14 +55,14 @@ pub fn target() -> &'static str {
 }
 
 /// Build the launcher, once per session.
-pub async fn launcher(scratch: &Path, target: &str) -> Result<PathBuf> {
+pub fn launcher(scratch: &Path, target: &str) -> Result<PathBuf> {
     let source = scratch.join("launcher.rs");
     let program = scratch.join("launcher");
     std::fs::write(&source, LAUNCHER)?;
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let mut command = Command::new(rustc);
     command.args(["--edition=2021", "-Copt-level=s", "--target", target, "-o"]).arg(&program).arg(&source);
-    let output = command.output().await.context(|| "cannot start rustc".into())?;
+    let output = command.output().context(|| "cannot start rustc".into())?;
     if output.status.success() {
         return Ok(program);
     }
@@ -71,13 +71,9 @@ pub async fn launcher(scratch: &Path, target: &str) -> Result<PathBuf> {
 }
 
 /// Stop a program: it runs on this Mac.
-pub async fn stop(process: u32) -> Result<()> {
+pub fn stop(process: u32) -> Result<()> {
     // It may have ended by itself in the meantime.
-    Command::new("kill")
-        .args(["-KILL", &process.to_string()])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .await?;
+    Command::new("kill").args(["-KILL", &process.to_string()]).stderr(Stdio::null()).status()?;
     Ok(())
 }
 
@@ -90,11 +86,12 @@ impl Simulator {
         program: &Path,
         arguments: &[String],
         env: &[(String, String)],
-    ) -> Result<Process> {
+        to: Events,
+    ) -> Result<Started> {
         let mut command = Command::new("xcrun");
         command.args(["simctl", "spawn", &self.udid]).arg(launcher).arg(dir).arg(program).args(arguments);
         command.envs(env.iter().map(|(name, value)| (format!("SIMCTL_CHILD_{name}"), value)));
-        local::start(command, None)
+        local::start(command, to, None)
     }
 }
 

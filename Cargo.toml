@@ -21,15 +21,22 @@ path = "src/lib.rs"
 name = "cargo-afield"
 path = "src/main.rs"
 
-# Every direct dependency is pinned to one version; Cargo.lock pins the rest.
+# The program needs nothing but the standard library. docs/DEPENDENCIES.md says what the optional
+# feature adds and why. Every version is exact; Cargo.lock pins the rest.
+[features]
+default = []
+# Reach Android devices over USB or TCP without an adb server.
+direct = ["dep:bytes", "dep:rsadb", "dep:tokio"]
+
 [dependencies]
-bytes = "=1.12.2"
-rsadb = { version = "=0.1.1", default-features = false, features = ["usb", "tcp", "host-client"] }
-tokio = { version = "=1.55.1", features = ["rt-multi-thread", "sync", "net", "io-util", "time", "macros", "fs", "process", "signal"] }
-toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+bytes = { version = "=1.12.2", optional = true }
+rsadb = { version = "=0.1.1", default-features = false, features = ["usb", "tcp"], optional = true }
+tokio = { version = "=1.55.1", default-features = false, features = ["rt-multi-thread", "sync", "net", "io-util", "time", "macros"], optional = true }
 
 [dev-dependencies]
 proptest = "=1.12.0"
+# What our own reader of configuration files is compared with.
+toml = "=1.2.3"
 
 [profile.release]
 lto = "thin"

@@ -52,8 +52,8 @@ fn a_package_keeps_its_own_and_gets_the_rest() {
     let both = near.with_files_of(&far);
     assert_eq!(both.skip_source_copy, Some(false));
     assert_eq!(both.pull, ["x", "y"]);
-    let sources: Vec<_> = both.test_data.iter().map(|data| data.source.to_str().unwrap()).collect();
-    assert_eq!(sources, ["/p/q/a", "/p/b"]);
+    let sources: Vec<_> = both.test_data.iter().map(|data| data.source.as_path()).collect();
+    assert_eq!(sources, [Path::new("/p/q/a"), Path::new("/p/b")]);
 }
 
 #[test]

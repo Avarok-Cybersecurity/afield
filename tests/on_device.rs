@@ -154,12 +154,11 @@ fn a_change_on_the_device_is_repaired() {
     assert_eq!(out(&run(&[], &["read", "data/hello.txt"])), "hello from the package\n");
 }
 
-#[test]
-#[ignore = "needs a device"]
+/// The program writes as long as it lives: once the front is gone, that must end.
 #[cfg(unix)]
-fn a_stopped_run_stops_on_the_device() {
+fn stops_after(signal: &str, whole_group: bool) {
     use std::os::unix::process::CommandExt as _;
-    let beat = format!("beat-{}", std::process::id());
+    let beat = format!("beat{signal}-{}", std::process::id());
     let mut child = afield(&[], &["run", "-q", "--", "beat", &beat])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -168,18 +167,31 @@ fn a_stopped_run_stops_on_the_device() {
         .spawn()
         .unwrap();
     std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut [0; 5]).unwrap();
-    let group = format!("-{}", child.id());
-    assert!(Command::new("kill").args(["-INT", "--", &group]).status().unwrap().success());
+    let whom = format!("{}{}", if whole_group { "-" } else { "" }, child.id());
+    assert!(Command::new("kill").args([signal, "--", &whom]).status().unwrap().success());
     child.wait().unwrap();
-    std::thread::sleep(Duration::from_millis(200));
     let size = || out(&run(&[], &["size", &beat])).trim().parse::<u64>().unwrap();
-    let before = size();
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(before > 0);
-    assert_eq!(size(), before, "the program still runs on the device");
+    // The host cleans up after the front has ended, so give it a moment.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let before = size();
+        std::thread::sleep(Duration::from_millis(300));
+        if before > 0 && size() == before {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{signal}: the program still runs on the device");
+    }
     if is_simulator() {
         std::fs::remove_file(fixture().join(beat)).unwrap();
     }
+}
+
+#[test]
+#[ignore = "needs a device"]
+#[cfg(unix)]
+fn a_stopped_run_stops_on_the_device() {
+    stops_after("-INT", true);
+    stops_after("-KILL", false);
 }
 
 #[test]

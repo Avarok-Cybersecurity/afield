@@ -1,14 +1,10 @@
 //! The runner: started by cargo once per program, it only passes bytes to the parent.
 
+use super::listener::Stream;
 use super::wire::{self, Request};
 use crate::error::{Context, Error, Result};
 use std::io::{Read, Write};
 use std::path::Path;
-
-#[cfg(unix)]
-type Stream = std::os::unix::net::UnixStream;
-#[cfg(not(unix))]
-type Stream = std::net::TcpStream;
 
 /// The session variable: token, target and address.
 pub fn split_session(session: &str) -> Result<(&str, &str, &str)> {

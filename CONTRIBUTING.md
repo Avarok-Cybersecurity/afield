@@ -9,7 +9,7 @@ all welcome.
 - **Files stay at or under 250 lines.** Split along a real seam.
 - **Tests first.** A bug fix starts with a failing test. A new check is shown to fail once (break the
   code, watch the test go red, restore) and the pull request says how.
-- **Few dependencies, pinned exactly.** A new one needs a reason in the pull request.
+- **No dependencies** in the default build. See `docs/DEPENDENCIES.md`.
 - **A device is somebody's own.** Everything stays inside one directory on it, and `clean` removes it.
 
 ## Before you open a pull request

@@ -4,11 +4,11 @@
 here: Android over ADB, any SSH host, and the iOS Simulator.
 
 ```sh
-cargo install cargo-afield
+cargo install --locked cargo-afield@=0.1.0
 cargo afield test
 ```
 
-The documentation is being written; `cargo afield --help` lists what there is.
+The documentation is in [docs](docs/DESIGN.md); `cargo afield --help` lists what there is.
 
 ## License
 

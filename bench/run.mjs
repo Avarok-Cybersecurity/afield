@@ -3,11 +3,12 @@
 // Usage: node bench/run.mjs --suite android|ssh --device <name> --out <file.jsonl> [--repeat 5]
 // Needs cargo-afield, cargo-dinghy and cargo-nextest on PATH; for Android also adb and an NDK.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, tmpdir, totalmem, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { fetchProjects, restore, workloads } from './projects.mjs';
 
 const { values: options } = parseArgs({
   options: {
@@ -19,14 +20,12 @@ const { values: options } = parseArgs({
 });
 const { suite, device, out } = options;
 if (!['android', 'ssh'].includes(suite) || !device || !out) throw new Error('see the head of this file');
-const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const targets = join(tmpdir(), 'afield-bench');
+const work = join(tmpdir(), 'afield-bench');
+const projects = fetchProjects(join(work, 'projects'));
 // Both tools read this file; it exists only while the benchmark runs.
-const config = join(fixtures, '.dinghy.toml');
+const configs = suite === 'ssh' ? [join(work, 'projects'), dirname(projects.large)].map((dir) => join(dir, '.dinghy.toml')) : [];
 const user = userInfo().username;
-if (suite === 'ssh') writeFileSync(config, `[ssh_devices]\n${device} = { hostname = "${device}", username = "${user}" }\n`);
-const edited = join(fixtures, 'large/tests/alpha.rs');
-const original = readFileSync(edited, 'utf8');
+for (const file of configs) writeFileSync(file, `[ssh_devices]\n${device} = { hostname = "${device}", username = "${user}" }\n`);
 
 const version = (tool) => execFileSync('cargo', [tool, '--version'], { encoding: 'utf8' }).trim().split(' ').pop();
 // What a name means to each tool: dinghy knows SSH devices only by their name in its file.
@@ -42,29 +41,24 @@ const shell = (script) =>
 const wipe = () =>
   shell('rm -rf /data/local/tmp/afield /data/local/tmp/dinghy /tmp/dinghy /tmp/afield-$(id -u)');
 
-const edit = (round) => writeFileSync(edited, `${original}\n// round ${round} ${Date.now()}\n`);
-const WORKLOADS = [
-  { id: 'small-again', dir: 'small', args: ['test'] },
-  { id: 'large-again', dir: 'large', args: ['test'] },
-  { id: 'large-edit', dir: 'large', args: ['test'], before: edit },
-  { id: 'large-first', dir: 'large', args: ['test'], before: wipe },
-  { id: 'large-nextest', dir: 'large', args: ['nextest', 'run'] },
-  // Cargo's own part of every `test` above: the same command, told not to run anything.
-  { id: 'small-cargo', dir: 'small', args: ['test', '--no-run'] },
-  { id: 'large-cargo', dir: 'large', args: ['test', '--no-run'] },
-];
+/** What every test said, in an order that does not depend on threads. */
+function outcome(said) {
+  const lines = said.match(/^test .+ \.\.\. (ok|ignored|FAILED).*$/gm) ?? [];
+  return { tests: lines.length, digest: createHash('sha256').update(lines.sort().join('\n')).digest('hex').slice(0, 16) };
+}
 
 function run(tool, workload) {
-  const env = { ...process.env, CARGO_TARGET_DIR: join(targets, suite, tool.id, workload.dir) };
+  const env = { ...process.env, CARGO_TARGET_DIR: join(work, 'targets', suite, tool.id, workload.project) };
   const started = process.hrtime.bigint();
   const done = spawnSync('cargo', [...tool.args, ...workload.args], {
-    cwd: join(fixtures, workload.dir),
+    cwd: projects[workload.project],
     env,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
   });
   const ms = Number(process.hrtime.bigint() - started) / 1e6;
-  return { ms, ok: done.status === 0, said: `${done.stdout}${done.stderr}` };
+  const said = `${done.stdout}${done.stderr}`;
+  return { ms, ok: done.status === 0, said, ...outcome(done.stdout) };
 }
 
 const machine = {
@@ -79,24 +73,27 @@ mkdirSync(dirname(out), { recursive: true });
 rmSync(out, { force: true });
 try {
   wipe();
-  for (const workload of WORKLOADS) {
+  for (const workload of workloads(projects, wipe)) {
+    const warmed = [];
     for (const tool of TOOLS) {
       const warm = run(tool, workload);
       if (!warm.ok) console.error(`${tool.id} ${workload.id} failed:\n${warm.said.slice(-1500)}`);
+      else warmed.push(warm);
     }
+    if (new Set(warmed.map((warm) => warm.digest)).size > 1) throw new Error(`${workload.id}: the two did not report the same test results`);
     for (let round = 1; round <= Number(options.repeat); round += 1) {
       for (const tool of TOOLS) {
         workload.before?.(`${round}-${tool.id}`);
         const load1 = Number(loadavg()[0].toFixed(2));
-        const { ms, ok } = run(tool, workload);
-        const line = { suite, workload: workload.id, tool: tool.id, version: tool.version, round, ms: Number(ms.toFixed(1)), ok, load1, ...machine };
+        const { ms, ok, tests, digest } = run(tool, workload);
+        const line = { suite, workload: workload.id, tool: tool.id, version: tool.version, round, ms: Number(ms.toFixed(1)), ok, tests, digest, load1, ...machine };
         appendFileSync(out, `${JSON.stringify(line)}\n`);
         console.log(`${suite} ${workload.id} ${tool.id} ${ms.toFixed(0)} ms${ok ? '' : ' FAILED'}`);
       }
     }
   }
 } finally {
-  writeFileSync(edited, original);
-  rmSync(config, { force: true });
-  rmSync(targets, { recursive: true, force: true });
+  restore();
+  for (const file of configs) rmSync(file, { force: true });
+  rmSync(work, { recursive: true, force: true });
 }

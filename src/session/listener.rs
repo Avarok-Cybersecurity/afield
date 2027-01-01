@@ -1,63 +1,95 @@
 //! The socket that runners connect to.
 
+use super::caller::Caller;
 use super::server::Session;
-use crate::error::{Context, Result};
+use crate::error::{Context, Error, Result};
 use std::path::Path;
-use std::sync::Arc;
-use tokio::sync::oneshot;
-use tokio::task::{JoinHandle, JoinSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::thread::JoinHandle;
+
+#[cfg(unix)]
+type Socket = std::os::unix::net::UnixListener;
+#[cfg(not(unix))]
+type Socket = std::net::TcpListener;
+
+/// The two ends' stream.
+#[cfg(unix)]
+pub type Stream = std::os::unix::net::UnixStream;
+/// The two ends' stream.
+#[cfg(not(unix))]
+pub type Stream = std::net::TcpStream;
+
+#[derive(Debug, Default)]
+struct Shared {
+    last: AtomicBool,
+    callers: Mutex<Vec<Weak<Caller>>>,
+}
 
 /// Answers runners until it is told to finish.
 #[derive(Debug)]
 pub struct Listener {
     /// What a runner connects to.
     pub address: String,
-    last: oneshot::Sender<()>,
-    task: JoinHandle<()>,
+    shared: Arc<Shared>,
+    thread: JoinHandle<()>,
 }
 
 impl Listener {
-    /// Take no new runner and wait for the open ones: a program that was interrupted must be
-    /// stopped on its device before the connection closes.
-    pub async fn finish(self) -> Result<()> {
-        // A listener that ended by itself has nothing to be told.
-        let _ = self.last.send(());
-        self.task.await.context(|| "the session failed".into())
+    /// Take no new runner, stop what still runs for those that are gone, and wait for that: a
+    /// program must be stopped on its device before the connection closes. Cargo has ended, so
+    /// no runner is left that waits for anything.
+    pub fn finish(self) -> Result<()> {
+        self.shared.last.store(true, Ordering::SeqCst);
+        // One more connection wakes the thread that waits for one.
+        drop(Stream::connect(&self.address));
+        let callers =
+            std::mem::take(&mut *self.shared.callers.lock().unwrap_or_else(PoisonError::into_inner));
+        callers.iter().filter_map(Weak::upgrade).for_each(|caller| caller.leave());
+        self.thread.join().map_err(|_| Error::new("the session failed"))
     }
 }
 
-/// Start to answer runners.
-pub fn listen(session: Arc<Session>, scratch: &Path) -> Result<Listener> {
+fn bind(scratch: &Path) -> Result<(String, Socket)> {
     #[cfg(unix)]
-    let (address, listener) = {
+    {
         let path = scratch.join("s");
-        let listener = tokio::net::UnixListener::bind(&path).context(|| path.display().to_string())?;
-        (path.display().to_string(), listener)
-    };
+        let socket = Socket::bind(&path).context(|| path.display().to_string())?;
+        Ok((path.display().to_string(), socket))
+    }
     #[cfg(not(unix))]
-    let (address, listener) = {
+    {
         let _ = scratch;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        listener.set_nonblocking(true)?;
-        (listener.local_addr()?.to_string(), tokio::net::TcpListener::from_std(listener)?)
-    };
-    let (last, mut finished) = oneshot::channel();
-    let task = tokio::spawn(async move {
-        let mut open = JoinSet::new();
-        loop {
-            let stream = tokio::select! {
-                _ = &mut finished => break,
-                Some(_) = open.join_next() => continue,
-                Ok((stream, _)) = listener.accept() => stream,
-            };
-            let session = Arc::clone(&session);
-            open.spawn(async move {
-                if let Err(error) = session.serve(stream).await {
-                    eprintln!("afield: {error}");
+        let socket = Socket::bind("127.0.0.1:0").context(|| "a local port".into())?;
+        Ok((socket.local_addr()?.to_string(), socket))
+    }
+}
+
+/// Start to answer runners, each in a thread.
+pub fn listen(session: Arc<Session>, scratch: &Path) -> Result<Listener> {
+    let (address, socket) = bind(scratch)?;
+    let shared = Arc::new(Shared::default());
+    let of_thread = Arc::clone(&shared);
+    let thread = std::thread::spawn(move || {
+        std::thread::scope(|scope| {
+            while let Ok((stream, _)) = socket.accept() {
+                let caller = Arc::new(Caller::default());
+                of_thread
+                    .callers
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(Arc::downgrade(&caller));
+                if of_thread.last.load(Ordering::SeqCst) {
+                    return;
                 }
-            });
-        }
-        open.join_all().await;
+                let session = &session;
+                scope.spawn(move || {
+                    if let Err(error) = session.serve(stream, &caller) {
+                        eprintln!("afield: {error}");
+                    }
+                });
+            }
+        });
     });
-    Ok(Listener { address, last, task })
+    Ok(Listener { address, shared, thread })
 }

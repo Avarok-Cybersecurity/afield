@@ -1,9 +1,10 @@
 //! The program: connect, start cargo, answer its runners, say what was done.
 
 use crate::cli::{self, Action, Options};
-use crate::config::{self, Config};
-use crate::device::{Shell, adb, simulator};
+use crate::config;
+use crate::device::{Shell, local, simulator};
 use crate::error::{Context, Error, Result};
+use crate::front::{self, Host};
 use crate::quote::quote;
 use crate::select;
 use crate::session::engine::{Engine, Kind, Settings};
@@ -87,62 +88,49 @@ fn summary(engine: &Engine, seconds: f64) -> String {
     )
 }
 
-async fn clean(engine: &Engine) -> Result<()> {
+fn clean(engine: &Engine) -> Result<()> {
     if let Kind::Shell(device, _) = &engine.kind {
-        device.output(&format!("rm -rf {}", quote(&engine.root))).await?;
+        device.output(&format!("rm -rf {}", quote(&engine.root)))?;
     }
     Ok(())
 }
 
-async fn finish(session: &Session) -> Result<()> {
+fn finish(session: &Session) -> Result<()> {
     for engine in &session.engines {
         if let Kind::Shell(Shell::Ssh(ssh), _) = &engine.kind {
-            ssh.close().await?;
+            ssh.close()?;
         }
     }
     Ok(())
 }
 
-async fn run_cargo(session: &Arc<Session>, arguments: &[String], scratch: &Path) -> Result<i32> {
+/// What cargo needs to know; variables that are set already stay as they are.
+fn variables(session: &Session, scratch: &Path, address: &str) -> Result<Vec<(String, String)>> {
     let build = &session.engines[0].build;
     if let Some(other) = session.engines.iter().find(|engine| engine.build.target != build.target) {
-        let names = (&build.target, &other.build.target);
-        return Err(Error::new(format!(
-            "one build cannot serve both {} and {}; choose with -p",
-            names.0, names.1
-        )));
+        let (one, two) = (&build.target, &other.build.target);
+        return Err(Error::new(format!("one build cannot serve both {one} and {two}; choose with -p")));
     }
-    let listener = listener::listen(Arc::clone(session), scratch)?;
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = tokio::process::Command::new(cargo);
-    for (name, value) in build.env.iter().filter(|(name, _)| std::env::var_os(name).is_none()) {
-        command.env(name, value);
-    }
-    command.env("CARGO_BUILD_TARGET", &build.target);
-    command.env(format!("CARGO_TARGET_{}_RUNNER", env_name(&build.target)), runner_command(scratch)?);
-    command.env(VARIABLE, format!("{}|{}|{}", session.token, build.target, listener.address));
-    let mut child = command.args(arguments).spawn().context(|| "cannot start cargo".into())?;
-    let status = loop {
-        tokio::select! {
-            status = child.wait() => break status?,
-            // The terminal sends it to cargo and the runners too; they end, and we clean up.
-            signal = tokio::signal::ctrl_c() => signal?,
-        }
-    };
-    listener.finish().await?;
-    Ok(status.code().unwrap_or(130))
+    let unset = build.env.iter().filter(|(name, _)| std::env::var_os(name).is_none());
+    let mut variables: Vec<_> = unset.cloned().collect();
+    variables.extend([
+        ("CARGO_BUILD_TARGET".to_owned(), build.target.clone()),
+        (format!("CARGO_TARGET_{}_RUNNER", env_name(&build.target)), runner_command(scratch)?),
+        (VARIABLE.to_owned(), format!("{}|{}|{address}", session.token, build.target)),
+    ]);
+    Ok(variables)
 }
 
-async fn session(
-    options: &Options,
-    mut config: Config,
-    target: Option<&str>,
-    scratch: &Path,
-) -> Result<Session> {
+fn session(options: &Options, action: &Action, scratch: &Path) -> Result<Session> {
+    let mut config = config::load(&std::env::current_dir()?, home().as_deref())?;
     for key in &config.unsupported {
-        say(options, 0, &format!("`{key}` in the configuration file has no effect here"));
+        say(options, 0, &format!("{key} in the configuration file has no effect here"));
     }
-    let engines = select::connect(options, &config, target, scratch).await?;
+    let target = if let Action::Cargo(arguments) = action { cli::cargo_target(arguments) } else { None };
+    let engines = select::connect(options, &config, target, scratch)?;
+    for engine in &engines {
+        say(options, 1, &format!("{} runs {}", engine.name, engine.build.target));
+    }
     config.pull.extend(options.pull.iter().cloned());
     let several = engines.len() > 1;
     let (env, strip) = (options.env.clone(), options.strip);
@@ -150,85 +138,103 @@ async fn session(
     Ok(Session { engines, settings, split: options.split, token: server::token() })
 }
 
-/// Connect, do `work`, and leave the devices as they should be.
-async fn with_session(options: &Options, action: &Action) -> Result<i32> {
-    let here = std::env::current_dir()?;
-    let config = config::load(&here, home().as_deref())?;
+/// The process behind: connect, answer runners while the front lives, leave the devices as they
+/// should be.
+fn host(options: &Options, action: &Action) -> Result<()> {
     let scratch = Scratch::new()?;
-    let target = if let Action::Cargo(arguments) = action { cli::cargo_target(arguments) } else { None };
     let started = Instant::now();
-    let session = Arc::new(session(options, config, target, &scratch.0).await?);
+    let session = Arc::new(session(options, action, &scratch.0)?);
+    let listener = listener::listen(Arc::clone(&session), &scratch.0)?;
+    front::write_variables(std::io::stdout(), &variables(&session, &scratch.0, &listener.address)?)?;
+    let ended_well = front::wait_for_front();
+    listener.finish()?;
     for engine in &session.engines {
-        say(options, 1, &format!("{} runs {}", engine.name, engine.build.target));
-    }
-    let ended = match action {
-        Action::Cargo(arguments) => run_cargo(&session, arguments, &scratch.0).await,
-        Action::Runner(words) => {
-            let listener = listener::listen(Arc::clone(&session), &scratch.0)?;
-            let token = session.token.clone();
-            let (address, words) = (listener.address.clone(), words.clone());
-            let ended = tokio::task::spawn_blocking(move || runner(&token, "", &address, &words)).await;
-            listener.finish().await?;
-            ended.context(|| "the runner failed".into())?
+        if options.cleanup {
+            clean(engine)?;
         }
-        _ => Ok(0),
-    };
-    for engine in &session.engines {
-        if options.cleanup || *action == Action::Clean {
-            clean(engine).await?;
-        }
-        if engine.totals.runs.load(Ordering::Relaxed) > 0 {
+        if ended_well && engine.totals.runs.load(Ordering::Relaxed) > 0 {
             say(options, 0, &summary(engine, started.elapsed().as_secs_f64()));
         }
     }
-    finish(&session).await?;
-    ended
+    finish(&session)
 }
 
-fn runner(token: &str, target: &str, address: &str, words: &[String]) -> Result<i32> {
+fn clean_devices(options: &Options) -> Result<()> {
+    let scratch = Scratch::new()?;
+    let session = session(options, &Action::Clean, &scratch.0)?;
+    session.engines.iter().try_for_each(clean)?;
+    finish(&session)
+}
+
+fn runner(session: &str, words: &[String]) -> Result<i32> {
+    let (token, target, address) = client::split_session(session)?;
     let (program, arguments) =
         words.split_first().ok_or_else(|| Error::new("runner needs the program to run"))?;
     client::run(address, &client::request(token, target, program, arguments)?)
 }
 
-async fn devices() -> Result<i32> {
-    for found in adb::list().await? {
-        println!("{}\tAndroid, {}", found.serial, found.state);
+/// The process in front: run cargo, or one program, with a host behind it.
+fn with_host(arguments: &[String], action: &Action) -> Result<i32> {
+    let Some((host, variables)) = Host::start(arguments)? else { return Ok(1) };
+    let status = match action {
+        Action::Runner(words) => {
+            let session = variables.iter().find(|(name, _)| name == VARIABLE);
+            let (_, session) = session.ok_or_else(|| Error::new("the session has no address"))?;
+            // Any target: cargo decided it.
+            let (token, _, address) = client::split_session(session)?;
+            runner(&format!("{token}||{address}"), words)
+        }
+        Action::Cargo(words) => {
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let status = std::process::Command::new(cargo).args(words).envs(variables).status();
+            status.context(|| "cannot start cargo".into()).map(local::code)
+        }
+        _ => Ok(0),
+    };
+    let ended_well = host.finish()?;
+    status.map(|status| if status == 0 && !ended_well { 1 } else { status })
+}
+
+fn devices() -> Result<()> {
+    // Without adb there may still be a Simulator and SSH hosts.
+    match select::connected() {
+        Ok(found) => found.iter().for_each(|found| println!("{}\tAndroid, {}", found.serial, found.state)),
+        Err(error) => eprintln!("afield: Android: {error}"),
     }
-    for device in simulator::list().await? {
+    for device in simulator::list()? {
         println!("sim:{}\tiOS Simulator, {}", device.name, device.udid);
     }
     let config = config::load(&std::env::current_dir()?, home().as_deref())?;
     for (name, device) in config.ssh_devices {
         println!("{name}\tSSH, {}", device.host);
     }
-    Ok(0)
+    Ok(())
 }
 
 /// Run the program with these arguments (without its own name); returns the exit status.
 pub fn main(arguments: impl IntoIterator<Item = String>) -> Result<i32> {
-    let mut arguments = arguments.into_iter().peekable();
+    let mut arguments: Vec<String> = arguments.into_iter().collect();
+    let is_host = arguments.first().is_some_and(|first| first == front::HOST);
     // `cargo afield …` starts `cargo-afield afield …`.
-    arguments.next_if_eq("afield");
-    let (options, action) = cli::parse(arguments)?;
-    if let (Action::Runner(words), Ok(session)) = (&action, std::env::var(VARIABLE)) {
-        let (token, target, address) = client::split_session(&session)?;
-        return runner(token, target, address, words);
+    if is_host || arguments.first().is_some_and(|first| first == "afield") {
+        arguments.remove(0);
     }
-    match action {
+    let (options, action) = cli::parse(arguments.iter().cloned())?;
+    if is_host {
+        return host(&options, &action).map(|()| 0);
+    }
+    match &action {
         Action::Help => print!("{}", cli::HELP),
         Action::Version => println!("cargo-afield {}", env!("CARGO_PKG_VERSION")),
-        _ => {
-            let runtime =
-                tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
-            return runtime.block_on(async {
-                if action == Action::Devices {
-                    devices().await
-                } else {
-                    with_session(&options, &action).await
-                }
-            });
+        Action::Devices => devices()?,
+        Action::Clean => clean_devices(&options)?,
+        Action::Runner(words) => {
+            return match std::env::var(VARIABLE) {
+                Ok(session) => runner(&session, words),
+                Err(_) => with_host(&arguments, &action),
+            };
         }
+        Action::Cargo(_) => return with_host(&arguments, &action),
     }
     Ok(0)
 }

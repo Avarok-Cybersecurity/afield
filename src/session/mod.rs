@@ -1,5 +1,6 @@
 //! One cargo command: the parent keeps the devices connected, the runners are its clients.
 
+pub mod caller;
 pub mod client;
 pub mod engine;
 pub mod follow;

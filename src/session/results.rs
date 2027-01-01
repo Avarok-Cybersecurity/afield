@@ -47,20 +47,20 @@ impl Coverage {
     }
 
     /// Copy the data here and delete it there.
-    pub async fn fetch(&self, device: &Shell, dir: &str) -> Result<()> {
+    pub fn fetch(&self, device: &Shell, dir: &str) -> Result<()> {
         let there = format!("{dir}/{}", self.there);
-        for name in files_below(device, &there).await? {
-            device.fetch(&format!("{there}/{name}"), &self.local(&name)).await?;
+        for name in files_below(device, &there)? {
+            device.fetch(&format!("{there}/{name}"), &self.local(&name))?;
         }
-        device.output(&format!("rm -rf {}", quote(&there))).await?;
+        device.output(&format!("rm -rf {}", quote(&there)))?;
         Ok(())
     }
 }
 
 /// Files below a directory or the file itself (as the empty name); nothing if it is not there.
-async fn files_below(device: &Shell, path: &str) -> Result<Vec<String>> {
+fn files_below(device: &Shell, path: &str) -> Result<Vec<String>> {
     let quoted = quote(path);
-    let listing = device.output(&format!("[ -e {quoted} ] || exit 0; find {quoted} -type f")).await?;
+    let listing = device.output(&format!("[ -e {quoted} ] || exit 0; find {quoted} -type f"))?;
     let names = listing.lines().filter_map(|line| line.strip_prefix(path));
     Ok(names.map(|name| name.trim_start_matches('/').to_owned()).collect())
 }
@@ -72,17 +72,17 @@ fn is_inside(path: &str) -> bool {
 
 /// Copy `path` of the package from the device to the same place here, or below `afield/<device>`
 /// when several devices answer.
-pub async fn pull(device: &Shell, dir: &str, path: &str, here: &Path, apart: Option<&str>) -> Result<()> {
+pub fn pull(device: &Shell, dir: &str, path: &str, here: &Path, apart: Option<&str>) -> Result<()> {
     if !is_inside(path) {
         return Err(crate::Error::new(format!("--pull needs a path inside the package, not {path:?}")));
     }
     let here = apart.map_or_else(|| here.to_owned(), |name| here.join("afield").join(plain_name(name)));
     let there = format!("{dir}/{path}");
-    for name in files_below(device, &there).await? {
+    for name in files_below(device, &there)? {
         if name.is_empty() {
-            device.fetch(&there, &here.join(path)).await?;
+            device.fetch(&there, &here.join(path))?;
         } else if is_inside(&name) {
-            device.fetch(&format!("{there}/{name}"), &here.join(path).join(name)).await?;
+            device.fetch(&format!("{there}/{name}"), &here.join(path).join(name))?;
         }
     }
     Ok(())

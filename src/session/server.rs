@@ -1,15 +1,16 @@
 //! The parent's side: take requests of runners and answer with what the devices say.
 
+use super::caller::Caller;
 use super::engine::{Engine, Settings};
+use super::follow::Sink;
+use super::listener::Stream;
 use super::wire::{self, Request};
-use crate::device::{Event, Input};
-use crate::error::{Context, Error, Result};
-use bytes::Bytes;
+use crate::device::{Event, QUEUE};
+use crate::error::{Error, Result};
+use std::io::{Read, Write as _};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
-use tokio::sync::mpsc;
-
-const QUEUE: usize = 64;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 /// Devices and settings of one cargo command.
 #[derive(Debug)]
@@ -31,35 +32,33 @@ pub fn token() -> String {
     (0..4).map(part).collect()
 }
 
-async fn read_frame(from: &mut (impl AsyncRead + Unpin)) -> Result<(u8, Vec<u8>)> {
+fn read_frame(from: &mut impl Read) -> Result<(u8, Vec<u8>)> {
     let mut head = [0; 5];
-    from.read_exact(&mut head).await?;
+    from.read_exact(&mut head)?;
     let (kind, length) = wire::frame_head(head)?;
     let mut body = vec![0; length];
-    from.read_exact(&mut body).await?;
+    from.read_exact(&mut body)?;
     Ok((kind, body))
 }
 
-async fn write_events(mut to: impl AsyncWrite + Unpin, mut events: mpsc::Receiver<Event>) -> Result<()> {
-    while let Some(event) = events.recv().await {
-        let frame = match event {
-            Event::Out(bytes) => wire::frame(wire::DATA, &bytes),
-            Event::Err(bytes) => wire::frame(wire::ERRORS, &bytes),
-            Event::Exit(status) => wire::frame(wire::END, &status.to_le_bytes()),
-            Event::Lost(why) => wire::frame(wire::ERRORS, format!("afield: {why}\n").as_bytes()),
-        };
-        to.write_all(&frame).await?;
+/// An event as the runner gets it.
+fn frame(event: Event) -> Vec<u8> {
+    match event {
+        Event::Out(bytes) => wire::frame(wire::DATA, &bytes),
+        Event::Err(bytes) => wire::frame(wire::ERRORS, &bytes),
+        Event::Exit(status) => wire::frame(wire::END, &status.to_le_bytes()),
+        Event::Lost(why) => wire::frame(wire::ERRORS, format!("afield: {why}\n").as_bytes()),
+        Event::Unwanted => Vec::new(),
     }
-    Ok(())
 }
 
-/// Pass the runner's standard input on; its end closes `gone`.
-async fn read_input(mut from: impl AsyncRead + Unpin, to: mpsc::Sender<Input>) {
-    while let Ok((kind, body)) = read_frame(&mut from).await {
-        let input = if kind == wire::DATA { Input::Data(body.into()) } else { Input::End };
+/// Pass the runner's standard input on, until the runner goes away.
+fn watch(mut from: Stream, to: &SyncSender<Option<Vec<u8>>>, caller: &Caller) {
+    while let Ok((kind, body)) = read_frame(&mut from) {
         // The program may have ended, or several devices run without input.
-        let _ = to.send(input).await;
+        let _ = to.send((kind == wire::DATA).then_some(body));
     }
+    caller.leave();
 }
 
 /// In words, what a status above 128 means.
@@ -79,15 +78,16 @@ fn signal_name(status: i32) -> Option<&'static str> {
 }
 
 impl Session {
-    async fn one(
+    fn one(
         &self,
         engine: &Engine,
         request: &Request,
-        input: Option<mpsc::Receiver<Input>>,
-        out: &mpsc::Sender<Event>,
+        input: Option<Receiver<Option<Vec<u8>>>>,
+        caller: &Caller,
+        out: &mut Sink<'_>,
     ) -> i32 {
         engine.busy.fetch_add(1, Ordering::Relaxed);
-        let ended = engine.run(request, &self.settings, input, out).await;
+        let ended = engine.run(request, &self.settings, input, caller, out);
         engine.busy.fetch_sub(1, Ordering::Relaxed);
         let (status, say) = match ended {
             Ok(status) => {
@@ -97,51 +97,44 @@ impl Session {
         };
         if let Some(say) = say {
             // The runner may be gone; then there is nobody to tell.
-            let _ = out.send(Event::Lost(format!("{}: {say}", engine.name))).await;
+            let _ = out(Event::Lost(format!("{}: {say}", engine.name)));
         }
         status
     }
 
     /// Run on every device at once; show one device after the other.
-    async fn all(&self, engines: &[&Engine], request: &Request, out: &mpsc::Sender<Event>) -> i32 {
-        let runs = engines.iter().map(|engine| async {
-            let (to, mut from) = mpsc::channel(QUEUE);
-            let collect = async {
-                let mut said = Vec::new();
-                loop {
-                    tokio::select! {
-                        event = from.recv() => match event {
-                            Some(event) => said.push(event),
-                            None => return said,
-                        },
-                        () = out.closed() => return said,
-                    }
+    fn all(&self, engines: &[&Engine], request: &Request, caller: &Caller, out: &mut Sink<'_>) -> i32 {
+        let run = |engine: &Engine| {
+            let mut said = Vec::new();
+            let status = self.one(engine, request, None, caller, &mut |event| {
+                said.push(event);
+                true
+            });
+            (status, said)
+        };
+        let mut first_failure = 0;
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = engines.iter().map(|engine| (engine, scope.spawn(|| run(engine)))).collect();
+            for (engine, thread) in runs {
+                let (status, said) = thread.join().unwrap_or((1, Vec::new()));
+                let verdict = if status == 0 { "ok".to_owned() } else { format!("exit status {status}") };
+                // Without a runner there is nobody to show it to.
+                let _ = out(Event::Err(format!("--- {} ({verdict}) ---\n", engine.name).into_bytes()));
+                for event in said {
+                    let _ = out(event);
                 }
-            };
-            let run = async {
-                let status = self.one(engine, request, None, &to).await;
-                drop(to);
-                status
-            };
-            let (status, said) = tokio::join!(run, collect);
-            let verdict = if status == 0 { "ok".to_owned() } else { format!("exit status {status}") };
-            let head = format!("--- {} ({verdict}) ---\n", engine.name);
-            // Without a runner there is nobody to show it to.
-            let _ = out.send(Event::Err(Bytes::from(head))).await;
-            for event in said {
-                let _ = out.send(event).await;
+                first_failure = if first_failure == 0 { status } else { first_failure };
             }
-            status
         });
-        let statuses = join_all(runs).await;
-        statuses.into_iter().find(|status| *status != 0).unwrap_or(0)
+        first_failure
     }
 
-    async fn answer(
+    fn answer(
         &self,
         request: &Request,
-        input: mpsc::Receiver<Input>,
-        out: &mpsc::Sender<Event>,
+        input: Receiver<Option<Vec<u8>>>,
+        caller: &Caller,
+        out: &mut Sink<'_>,
     ) -> i32 {
         let fits = |engine: &&Engine| request.target.is_empty() || engine.build.target == request.target;
         let fitting: Vec<&Engine> = self.engines.iter().filter(fits).collect();
@@ -149,63 +142,31 @@ impl Session {
         let is_listing = request.arguments.iter().any(|argument| argument == "--list");
         match fitting.as_slice() {
             [] => {
-                let _ = out.send(Event::Lost(format!("no device runs {}", request.target))).await;
+                let _ = out(Event::Lost(format!("no device runs {}", request.target)));
                 1
             }
-            [engine] => self.one(engine, request, Some(input), out).await,
-            [first, ..] if is_listing => self.one(first, request, Some(input), out).await,
+            [engine] => self.one(engine, request, Some(input), caller, out),
+            [first, ..] if is_listing => self.one(first, request, Some(input), caller, out),
             several if self.split => {
                 let least = several.iter().min_by_key(|engine| engine.busy.load(Ordering::Relaxed));
-                self.one(least.unwrap_or(&several[0]), request, Some(input), out).await
+                self.one(least.unwrap_or(&several[0]), request, Some(input), caller, out)
             }
-            several => self.all(several, request, out).await,
+            several => self.all(several, request, caller, out),
         }
     }
 
     /// Answer one runner.
-    pub async fn serve(&self, stream: impl AsyncRead + AsyncWrite + Send + 'static) -> Result<()> {
-        let (mut from, to) = tokio::io::split(stream);
-        let (_, body) = read_frame(&mut from).await?;
+    pub fn serve(&self, mut stream: Stream, caller: &Arc<Caller>) -> Result<()> {
+        let (_, body) = read_frame(&mut stream)?;
         let request = Request::decode(&body).filter(|request| request.token == self.token);
         let request = request.ok_or_else(|| Error::new("a request did not belong to this session"))?;
-        let (input_to, input) = mpsc::channel(QUEUE);
-        let (out, events) = mpsc::channel(QUEUE);
-        let writer = tokio::spawn(write_events(to, events));
-        // When the runner goes away, nobody takes output any more; that stops the program.
-        let stop = writer.abort_handle();
-        let watch = async {
-            read_input(from, input_to).await;
-            stop.abort();
-            std::future::pending::<()>().await;
-        };
-        let status = tokio::select! {
-            status = self.answer(&request, input, &out) => status,
-            () = watch => 1,
-        };
-        let _ = out.send(Event::Exit(status)).await;
-        drop(out);
-        match writer.await {
-            Err(error) if error.is_cancelled() => Ok(()),
-            ended => ended.context(|| "the answer could not be written".into())?,
-        }
+        let (input_to, input) = sync_channel(QUEUE);
+        let (from, of_thread) = (stream.try_clone()?, Arc::clone(caller));
+        std::thread::spawn(move || watch(from, &input_to, &of_thread));
+        let status =
+            self.answer(&request, input, caller, &mut |event| stream.write_all(&frame(event)).is_ok());
+        // A runner that is gone needs no status.
+        let _ = stream.write_all(&frame(Event::Exit(status)));
+        Ok(())
     }
-}
-
-/// Poll every future to its end, all at once.
-async fn join_all<T>(futures: impl Iterator<Item = impl Future<Output = T>>) -> Vec<T> {
-    let mut pending: Vec<_> = futures.map(|future| (Box::pin(future), None)).collect();
-    std::future::poll_fn(|context| {
-        let mut open = false;
-        for (future, done) in &mut pending {
-            if done.is_none() {
-                match future.as_mut().poll(context) {
-                    std::task::Poll::Ready(value) => *done = Some(value),
-                    std::task::Poll::Pending => open = true,
-                }
-            }
-        }
-        if open { std::task::Poll::Pending } else { std::task::Poll::Ready(()) }
-    })
-    .await;
-    pending.into_iter().filter_map(|(_, done)| done).collect()
 }

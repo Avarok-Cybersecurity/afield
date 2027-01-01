@@ -37,6 +37,7 @@ afield runs your own project's programs on a device you chose, with the rights t
 
 - What the tested programs do. They are your project's code.
 - `pre_run_commands` and `post_run_commands` in the configuration file: they exist to run commands.
-- RUSTSEC-2023-0071 (timing of RSA signatures) in `rsa`, which `rsadb` uses. ADB requires RSA. The key
+- RUSTSEC-2023-0071 (timing of RSA signatures) in `rsa`. Only the feature `direct`, which is off by default, contains it, through
+  `rsadb`. ADB requires RSA. The key
   signs one token per connection on this computer, and a device sees the finished signature only. The
   advisory has no fixed release in the 0.9 line.
