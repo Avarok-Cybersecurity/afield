@@ -1,7 +1,7 @@
 //! Which files to send: pure comparison of this computer, the device and our own record.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use crate::prelude::*;
+use alloc::collections::{BTreeMap, BTreeSet};
 
 /// What identifies one state of a file on this computer. The inode would say nothing more: cargo
 /// puts a fresh copy of an unchanged program in place on every `cargo run`.
@@ -22,9 +22,9 @@ impl Stamp {
 
 /// A file that belongs on the device.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalFile {
+pub struct LocalFile<Source> {
     /// Where it is here.
-    pub source: PathBuf,
+    pub source: Source,
     /// Where it goes, relative to the package's directory on the device.
     pub path: String,
     /// Its state.
@@ -34,36 +34,36 @@ pub struct LocalFile {
 }
 
 /// A file as the device reports it: size and modification time in seconds.
-pub type Remote = HashMap<String, (u64, u32)>;
+pub type Remote = BTreeMap<String, (u64, u32)>;
 
 /// What we sent earlier, by path on the device.
 pub type Record = BTreeMap<String, Stamp>;
 
 /// The work that is left.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Plan<'a> {
+#[derive(Debug, PartialEq, Eq)]
+pub struct Plan<'a, Source> {
     /// Files to send.
-    pub send: Vec<&'a LocalFile>,
+    pub send: Vec<&'a LocalFile<Source>>,
     /// Paths to delete on the device: we sent them, and here they are gone.
     pub remove: Vec<String>,
 }
 
 /// Whether the device has exactly this file: the record says we sent this very state (to the
 /// nanosecond), and the device still shows the size and time we gave it.
-fn is_there(file: &LocalFile, remote: &Remote, record: &Record) -> bool {
+fn is_there<Source>(file: &LocalFile<Source>, remote: &Remote, record: &Record) -> bool {
     record.get(&file.path) == Some(&file.stamp)
         && remote.get(&file.path) == Some(&(file.stamp.size, file.stamp.seconds()))
 }
 
 /// Compare. `owned` tells which recorded paths disappear when they are not among `files`.
-pub fn plan<'a>(
-    files: &'a [LocalFile],
+pub fn plan<'a, Source>(
+    files: &'a [LocalFile<Source>],
     remote: &Remote,
     record: &Record,
     owned: impl Fn(&str) -> bool,
-) -> Plan<'a> {
+) -> Plan<'a, Source> {
     let send = files.iter().filter(|file| !is_there(file, remote, record)).collect();
-    let wanted: std::collections::HashSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    let wanted: BTreeSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
     let gone = record.keys().filter(|path| owned(path) && !wanted.contains(path.as_str()));
     Plan { send, remove: gone.filter(|path| remote.contains_key(*path)).cloned().collect() }
 }
@@ -105,9 +105,9 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn file(path: &str, size: u64, modified: u128) -> LocalFile {
+    fn file(path: &str, size: u64, modified: u128) -> LocalFile<()> {
         let stamp = Stamp { size, modified };
-        LocalFile { source: path.into(), path: path.into(), stamp, executable: false }
+        LocalFile { source: (), path: path.into(), stamp, executable: false }
     }
 
     const T: u128 = 5_000_000_001;
@@ -136,7 +136,7 @@ mod tests {
         let sent = Stamp { size: 1, modified: T };
         let record: Record = ["old", "kept", "never"].map(|path| (path.to_owned(), sent)).into();
         let remote: Remote = ["old", "kept", "made-by-a-test"].map(|p| (p.to_owned(), (1, 5))).into();
-        let plan = plan(&[], &remote, &record, |path| path != "kept");
+        let plan = plan::<()>(&[], &remote, &record, |path| path != "kept");
         assert_eq!(plan.remove, ["old"]);
     }
 

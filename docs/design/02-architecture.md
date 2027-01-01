@@ -41,7 +41,7 @@ is kept at the edge.
 | `cli`, `config`, `select` | arguments, configuration files, what a device name means |
 | `plan` | which files to send and to remove |
 | `script`, `quote` | the shell text that starts a program |
-| `tar`, `elf`, `toml`, `session/wire` | formats: archives, needed libraries, configuration, the local protocol |
+| `tar`, `elf`, `toml`, `wire` | formats: archives, needed libraries, configuration, the local protocol |
 | `target`, `toolchain`, `ndk` | Rust targets and the build's variables |
 
 | edge | does |

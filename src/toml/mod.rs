@@ -1,9 +1,11 @@
 //! A reader for TOML 1.0 configuration files. Dates are read as text; nothing here needs them.
 
+use crate::prelude::*;
+
 mod text;
 
 use crate::error::Result;
-use std::collections::{BTreeMap, HashSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use text::Reader;
 
 /// A table: what stands below a header or between braces.
@@ -172,7 +174,7 @@ pub fn read(content: &str) -> Result<Table> {
     let mut reader = Reader::new(content);
     let mut root = Table::new();
     let mut current: Vec<String> = Vec::new();
-    let mut headers = HashSet::new();
+    let mut headers = BTreeSet::new();
     loop {
         reader.space();
         if reader.is_done() {

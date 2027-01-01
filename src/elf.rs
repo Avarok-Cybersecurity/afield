@@ -3,6 +3,8 @@
 //! Anything that is not a well-formed ELF file with a dynamic section needs nothing: the
 //! device's loader is the judge of broken files, not this reader.
 
+use crate::prelude::*;
+
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
 const DT_NULL: u64 = 0;

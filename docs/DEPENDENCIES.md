@@ -38,8 +38,8 @@ without `adb`. That needs RSA signatures and USB, which are not rewritten here:
 | `tokio` =1.55.1 | the runtime that `rsadb` needs | the Tokio project |
 | `bytes` =1.12.2 | the buffers that `rsadb` passes | the Tokio project |
 
-They bring further packages with them, some with `unsafe` code and build scripts; `cargo tree
---features direct` lists them. One known advisory concerns them: [SECURITY.md](../SECURITY.md).
+They bring further packages with them, some with `unsafe` code and build scripts; 70 in all on 64-bit
+Linux; `cargo tree --features direct` lists them. One known advisory concerns them: [SECURITY.md](../SECURITY.md).
 
 ## For development only
 
@@ -48,10 +48,13 @@ installed program.
 
 ## How it is counted
 
-All levels, run time and build time, default features:
+All levels, run time and build time, default features, 64-bit Linux, the package itself not included:
 
 ```sh
-cargo tree -e normal,build --prefix none --target <triple> | sed 's/ (.*//' | sort -u
+cargo tree -e normal,build --prefix none --target x86_64-unknown-linux-gnu | sed 's/ (.*//' | sort -u
 ```
+
+CI fails when this is not empty. cargo-dinghy 0.8.6, counted the same way on 31 December 2026 with the
+newest versions it accepts, brings 96 packages.
 
 Versions are exact in `Cargo.toml`, and `Cargo.lock` is published with the crate; `--locked` uses it.

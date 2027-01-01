@@ -1,8 +1,8 @@
 //! The runner: started by cargo once per program, it only passes bytes to the parent.
 
 use super::listener::Stream;
-use super::wire::{self, Request};
 use crate::error::{Context, Error, Result};
+use crate::wire::{self, Request};
 use std::io::{Read, Write};
 use std::path::Path;
 

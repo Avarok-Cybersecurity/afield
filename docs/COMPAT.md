@@ -41,10 +41,10 @@ cargo-dinghy's own test workspace passes unmodified. This page compares afield 0
 
 | | cargo-dinghy 0.8.6 | afield 0.1 |
 |---|---:|---:|
-| other packages, all levels, default features | 95 | 0 |
+| other packages, all levels, default features | 96 | 0 |
 
-Counted on 31 December 2026 as [DEPENDENCIES.md](DEPENDENCIES.md#how-it-is-counted) says, for macOS on ARM
-and Linux on x86-64.
+As `cargo install` resolves them on 64-bit Linux, counted on 31 December 2026:
+[DEPENDENCIES.md](DEPENDENCIES.md#how-it-is-counted).
 
 ## On the device
 

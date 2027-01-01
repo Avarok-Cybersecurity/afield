@@ -19,7 +19,7 @@ Differences from cargo-dinghy, feature by feature: [COMPAT.md](COMPAT.md).
 - **cargo stays in charge.** afield sets cargo's own `runner` setting and starts cargo. So every
   subcommand that runs programs works, and nothing has to be parsed or imitated.
 - **One process holds the connection.** cargo starts a runner per program. Each runner is a thin
-  client of the process that started cargo; it connects to nothing but a local socket.
+  client of that process; it connects to nothing but a local socket.
 - **A file is sent when it changed, and only then.** That is decided with two listings: what we sent
   the last time, and what the device has now. Both must agree.
 - **The device needs nothing installed.** A shell, `tar`, `find` and `stat` do the work. They are part
@@ -27,4 +27,7 @@ Differences from cargo-dinghy, feature by feature: [COMPAT.md](COMPAT.md).
 - **No dependencies.** What the program needs is small enough to write and test here. The one part
   that is not, ADB without an adb server, is an optional feature: [DEPENDENCIES.md](DEPENDENCIES.md).
 - **Everything stays in one directory** on the device, and one command removes it.
+- **What computes needs no operating system.** Archives, libraries, configuration files, commands, the
+  local protocol and the choice of files are `no_std` code with `alloc`. CI runs them in WebAssembly. Files,
+  processes and sockets are a layer above, the feature `std`, which the program needs.
 - **No guessing about devices.** With two phones connected and none named, afield stops and lists them.
