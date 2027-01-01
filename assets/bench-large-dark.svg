@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 386" width="900" height="386" role="img" aria-label="A large generated project on Android">
+<rect width="900" height="386" fill="#111814"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="20" y="30" font-size="18" font-weight="600" fill="#ecf4ee">A large generated project on Android</text>
+<text x="20" y="52" font-size="13" fill="#acbdb1">Android emulator; seconds for the whole command, lower is better</text>
+<line x1="240.0" y1="70" x2="240.0" y2="342" stroke="#29352d"/>
+<text x="240.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">0 s</text>
+<line x1="335.0" y1="70" x2="335.0" y2="342" stroke="#29352d"/>
+<text x="335.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">0.5 s</text>
+<line x1="430.0" y1="70" x2="430.0" y2="342" stroke="#29352d"/>
+<text x="430.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">1 s</text>
+<line x1="525.0" y1="70" x2="525.0" y2="342" stroke="#29352d"/>
+<text x="525.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">1.5 s</text>
+<line x1="620.0" y1="70" x2="620.0" y2="342" stroke="#29352d"/>
+<text x="620.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">2 s</text>
+<line x1="715.0" y1="70" x2="715.0" y2="342" stroke="#29352d"/>
+<text x="715.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">2.5 s</text>
+<line x1="810.0" y1="70" x2="810.0" y2="342" stroke="#29352d"/>
+<text x="810.0" y="356" font-size="11" text-anchor="middle" fill="#acbdb1">3 s</text>
+<text x="230" y="96" font-size="13" text-anchor="end" fill="#ecf4ee">again</text>
+<rect x="240" y="76" width="64.4" height="15" rx="2" fill="#8ad6a8"/>
+<text x="310.4" y="88" font-size="11" fill="#acbdb1">0.34 s</text>
+<rect x="240" y="94" width="341.2" height="15" rx="2" fill="#66736a"/>
+<text x="587.2" y="106" font-size="11" fill="#acbdb1">1.80 s</text>
+<text x="230" y="148" font-size="13" text-anchor="end" fill="#ecf4ee">after an edit</text>
+<rect x="240" y="128" width="113.6" height="15" rx="2" fill="#8ad6a8"/>
+<text x="359.6" y="140" font-size="11" fill="#acbdb1">0.60 s</text>
+<rect x="240" y="146" width="390.5" height="15" rx="2" fill="#66736a"/>
+<text x="636.5" y="158" font-size="11" fill="#acbdb1">2.06 s</text>
+<text x="230" y="200" font-size="13" text-anchor="end" fill="#ecf4ee">first run</text>
+<rect x="240" y="180" width="237.5" height="15" rx="2" fill="#8ad6a8"/>
+<text x="483.5" y="192" font-size="11" fill="#acbdb1">1.25 s</text>
+<rect x="240" y="198" width="546.4" height="15" rx="2" fill="#66736a"/>
+<text x="792.4" y="210" font-size="11" fill="#acbdb1">2.88 s</text>
+<text x="230" y="252" font-size="13" text-anchor="end" fill="#ecf4ee">cargo-nextest</text>
+<rect x="240" y="232" width="147.9" height="15" rx="2" fill="#8ad6a8"/>
+<text x="393.9" y="244" font-size="11" fill="#acbdb1">0.78 s</text>
+<text x="246.0" y="262" font-size="11" fill="#acbdb1">error</text>
+<text x="230" y="304" font-size="13" text-anchor="end" fill="#ecf4ee">no test runs</text>
+<rect x="240" y="284" width="8.6" height="15" rx="2" fill="#8ad6a8"/>
+<text x="254.6" y="296" font-size="11" fill="#acbdb1">0.05 s</text>
+<rect x="240" y="302" width="19.5" height="15" rx="2" fill="#66736a"/>
+<text x="265.5" y="314" font-size="11" fill="#acbdb1">0.10 s</text>
+<rect x="20" y="370" width="10" height="10" rx="2" fill="#8ad6a8"/>
+<text x="34" y="379" font-size="11" fill="#ecf4ee">afield 0.1.0</text>
+<rect x="190" y="370" width="10" height="10" rx="2" fill="#66736a"/>
+<text x="204" y="379" font-size="11" fill="#ecf4ee">cargo-dinghy 0.8.6</text>
+</g></svg>

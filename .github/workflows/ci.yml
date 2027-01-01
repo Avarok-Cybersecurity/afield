@@ -34,6 +34,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: bash scripts/guards.sh
       - run: shellcheck scripts/*.sh
+      - run: node scripts/bench-charts.mjs --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo clippy --all-targets --locked --features direct -- -D warnings
       - run: cargo doc --no-deps --locked

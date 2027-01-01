@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fmtRatio, fmtSeconds, loadRecords, pair } from './bench/data.mjs';
+import { fmtCell, fmtRatio, fmtSeconds, loadRecords, pair } from './bench/data.mjs';
 import { barChart } from './bench/svg.mjs';
 
 const mode = process.argv[2];
@@ -22,7 +22,7 @@ let rounds = Infinity;
 const sections = config.families.map((family) => {
   const rows = family.workloads.map((w) => ({ ...w, cells: cells(family.suite, w.id) }));
   for (const theme of ['light', 'dark']) {
-    const groups = rows.map((row) => ({ label: row.label, values: row.cells.map((c) => c.ms) }));
+    const groups = rows.map((row) => ({ label: row.label, values: row.cells }));
     const subtitle = `${family.device}; seconds for the whole command, lower is better`;
     const chart = barChart({ title: family.title, subtitle, groups, series: [ours.label, theirs.label], theme });
     outputs.set(`assets/bench-${family.id}${theme === 'dark' ? '-dark' : ''}.svg`, chart);
@@ -39,7 +39,7 @@ const sections = config.families.map((family) => {
     '|---|---:|---:|---:|---:|',
     ...rows.map(({ label, cells: [a, b] }) => {
       rounds = Math.min(rounds, a.count, b.count);
-      return `| ${label} | ${a.tests === 0 ? '–' : a.tests} | ${fmtSeconds(a.ms)} | ${fmtSeconds(b.ms)} | ${fmtRatio(a.ms, b.ms)} |`;
+      return `| ${label} | ${a.tests === 0 ? '–' : a.tests} | ${fmtCell(a)} | ${fmtCell(b)} | ${fmtRatio(a.ms, b.ms)} |`;
     }),
   ].join('\n');
 });
@@ -53,7 +53,7 @@ const replace = (text, name, body) => {
 };
 const sentence = ({ suite, workload, text }) => {
   const [a, b] = cells(suite, workload);
-  return `${text}: ${fmtSeconds(a.ms)} against ${fmtSeconds(b.ms)}, ${fmtRatio(a.ms, b.ms)} faster`;
+  return `${text}: ${fmtSeconds(a.ms)} against ${fmtSeconds(b.ms)}, ${b.ms < a.ms ? `${fmtRatio(b.ms, a.ms)} slower` : `${fmtRatio(a.ms, b.ms)} faster`}`;
 };
 const loads = records.map((r) => r.load1);
 const links = config.inputs.map((file) => `[\`${file}\`](${file})`).join(', ');
@@ -63,7 +63,7 @@ Machine: ${machine}. One-minute load average before the runs: ${Math.min(...load
 ${sections.join('\n\n')}
 `;
 let readme = readFileSync(join(root, 'README.md'), 'utf8');
-readme = replace(readme, 'headline', `${sentence(config.headline)}. The smallest gain in the tables: ${sentence(config.weakest)}`);
+readme = replace(readme, 'headline', `${sentence(config.headline)}. The weakest result in the tables: ${sentence(config.weakest)}`);
 readme = replace(readme, 'bench', section);
 const badge = /\d+\.\d+(?=%C3%97%20faster%20than%20cargo--dinghy)/g;
 if ((readme.match(badge) ?? []).length !== 1) throw new Error('README.md has no speed badge');

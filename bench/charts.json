@@ -1,0 +1,56 @@
+{
+  "name": "afield",
+  "inputs": ["bench/results/android.jsonl", "bench/results/ssh.jsonl"],
+  "contenders": [
+    { "id": "afield", "label": "afield 0.1.0" },
+    { "id": "dinghy", "label": "cargo-dinghy 0.8.6" }
+  ],
+  "headline": { "suite": "android", "workload": "semver", "text": "Running the tests of the `semver` crate again on an Android emulator" },
+  "weakest": { "suite": "ssh", "workload": "large-cargo", "text": "`cargo test --no-run` for an SSH host, which starts no test" },
+  "families": [
+    {
+      "id": "real",
+      "suite": "android",
+      "title": "Published crates on Android",
+      "device": "Android emulator",
+      "workloads": [
+        { "id": "semver", "label": "semver, again" },
+        { "id": "semver-edit", "label": "semver, after an edit" },
+        { "id": "semver-first", "label": "semver, first run" },
+        { "id": "byteorder", "label": "byteorder, again" },
+        { "id": "bytes", "label": "bytes, again" },
+        { "id": "regex", "label": "regex, again" }
+      ]
+    },
+    {
+      "id": "large",
+      "suite": "android",
+      "title": "A large generated project on Android",
+      "device": "Android emulator",
+      "workloads": [
+        { "id": "large", "label": "again" },
+        { "id": "large-edit", "label": "after an edit" },
+        { "id": "large-first", "label": "first run" },
+        { "id": "large-nextest", "label": "cargo-nextest" },
+        { "id": "large-cargo", "label": "no test runs" }
+      ]
+    },
+    {
+      "id": "ssh",
+      "suite": "ssh",
+      "title": "Over SSH",
+      "device": "SSH server on the same computer",
+      "workloads": [
+        { "id": "semver", "label": "semver, again" },
+        { "id": "semver-edit", "label": "semver, after an edit" },
+        { "id": "semver-first", "label": "semver, first run" },
+        { "id": "byteorder", "label": "byteorder, again" },
+        { "id": "bytes", "label": "bytes, again" },
+        { "id": "regex", "label": "regex, again" },
+        { "id": "large", "label": "large, again" },
+        { "id": "large-nextest", "label": "large, cargo-nextest" },
+        { "id": "large-cargo", "label": "large, no test runs" }
+      ]
+    }
+  ]
+}
