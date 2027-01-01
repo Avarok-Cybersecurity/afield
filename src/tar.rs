@@ -1,6 +1,7 @@
 //! Just enough of the tar format to send files through a pipe.
 
 use crate::error::{Error, Result};
+use crate::prelude::*;
 
 const BLOCK: usize = 512;
 const LONGEST_SIZE: u64 = 0o77_777_777_777;

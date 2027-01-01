@@ -3,16 +3,16 @@
 use super::caller::Caller;
 use super::follow::{Sink, follow};
 use super::package::{LIBRARIES, Package, Totals, directory_name, plain_name, program_path};
-use super::wire::Request;
 use crate::config::{self, Config, SshDevice};
 use crate::device::Shell;
 use crate::device::simulator::Simulator;
 use crate::error::Result;
 use crate::files;
-use crate::plan::LocalFile;
+use crate::files::LocalFile;
 use crate::quote::quote;
 use crate::script::{Launch, launch};
 use crate::toolchain::Build;
+use crate::wire::Request;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

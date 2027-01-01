@@ -1,0 +1,13 @@
+[package]
+name = "core-checks"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cargo-afield = { path = "../..", default-features = false }
+
+[profile.release]
+panic = "abort"
+
+[workspace]

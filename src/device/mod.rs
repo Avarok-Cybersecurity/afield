@@ -8,7 +8,7 @@ pub mod simulator;
 pub mod ssh;
 
 use crate::error::{Context, Error, Result};
-use crate::plan::LocalFile;
+use crate::files::LocalFile;
 use crate::{quote::quote, tar};
 use std::io::{Read as _, Write as _};
 use std::path::Path;

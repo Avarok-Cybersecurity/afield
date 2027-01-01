@@ -3,7 +3,8 @@
 use crate::device::Shell;
 use crate::error::{Context, Result};
 use crate::files;
-use crate::plan::{self, LocalFile, Record, Remote, Stamp};
+use crate::files::LocalFile;
+use crate::plan::{self, Record, Remote, Stamp};
 use crate::quote::quote;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

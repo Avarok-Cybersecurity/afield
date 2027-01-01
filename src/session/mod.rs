@@ -8,7 +8,6 @@ pub mod listener;
 pub mod package;
 pub mod results;
 pub mod server;
-pub mod wire;
 
 /// The variable that tells a runner where its parent is.
 pub const VARIABLE: &str = "AFIELD_SESSION";

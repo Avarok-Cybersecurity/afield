@@ -20,13 +20,16 @@ path = "src/lib.rs"
 [[bin]]
 name = "cargo-afield"
 path = "src/main.rs"
+required-features = ["std"]
 
 # The program needs nothing but the standard library. docs/DEPENDENCIES.md says what the optional
 # feature adds and why. Every version is exact; Cargo.lock pins the rest.
 [features]
-default = []
+default = ["std"]
+# The program itself. Without it the library is what only computes, for any target with an allocator.
+std = []
 # Reach Android devices over USB or TCP without an adb server.
-direct = ["dep:bytes", "dep:rsadb", "dep:tokio"]
+direct = ["std", "dep:bytes", "dep:rsadb", "dep:tokio"]
 
 [dependencies]
 bytes = { version = "=1.12.2", optional = true }

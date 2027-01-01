@@ -1,6 +1,7 @@
 //! The command line: `cargo afield [options] <cargo subcommand> [its arguments]`.
 
 use crate::error::{Error, Result};
+use crate::prelude::*;
 use crate::quote::is_variable;
 
 /// The text of `--help`.
@@ -114,7 +115,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<(Options, Ac
                 "devices" | "all-devices" => Action::Devices,
                 "clean" => Action::Clean,
                 "help" => Action::Help,
-                _ => Action::Cargo(std::iter::once(argument).chain(rest).collect()),
+                _ => Action::Cargo(core::iter::once(argument).chain(rest).collect()),
             };
             return Ok((options, action));
         }

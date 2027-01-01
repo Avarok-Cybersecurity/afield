@@ -52,6 +52,18 @@ jobs:
       - run: cargo test --locked
       - run: cargo run --locked -- afield --help
 
+  core:
+    name: the core without an operating system, in WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo build --locked --lib --no-default-features --target wasm32-unknown-unknown
+      - run: cargo build --locked --release --manifest-path tests/core/Cargo.toml --target wasm32-unknown-unknown
+      - run: node tests/core/run.mjs tests/core/target/wasm32-unknown-unknown/release/core-checks.wasm
+
   msrv:
     name: Rust 1.88
     runs-on: ubuntu-latest

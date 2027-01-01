@@ -1,6 +1,7 @@
 //! Characters, lines, names and texts of a TOML document.
 
 use crate::error::{Error, Result};
+use crate::prelude::*;
 
 /// A position in a document.
 pub struct Reader<'a> {

@@ -1,5 +1,6 @@
 //! The shell script that starts one program on a device.
 
+use crate::prelude::*;
 use crate::quote::quote;
 
 /// What the script needs to know.

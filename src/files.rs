@@ -1,12 +1,15 @@
 //! Collecting the files that go to a device.
 
 use crate::error::{Context, Error, Result};
-use crate::plan::{LocalFile, Stamp};
+use crate::plan::{self, Stamp};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 const DEEPEST: usize = 40;
+
+/// A file here that belongs on the device.
+pub type LocalFile = plan::LocalFile<PathBuf>;
 
 /// The state of a file here.
 pub fn stamp(meta: &std::fs::Metadata) -> Result<Stamp> {

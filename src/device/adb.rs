@@ -3,14 +3,13 @@
 
 use super::{Closer, Event, Events, Input, Started};
 use crate::error::{Context, Error, Result};
+use crate::wire;
 use std::io::{BufReader, Read, Write as _};
 use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const PORT: u16 = 5037;
-/// No frame of a shell stream is longer.
-const LONGEST: usize = 16 * 1024 * 1024;
 
 /// A device that is connected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,13 +129,12 @@ pub struct Device {
     serial: String,
 }
 
-/// Input as frames of the shell protocol: kind, length, bytes.
+/// Input as frames of the shell protocol, which look like our own.
 struct Frames(TcpStream);
 
 impl Frames {
     fn frame(&mut self, kind: u8, bytes: &[u8]) -> std::io::Result<()> {
-        let length = u32::try_from(bytes.len()).map_err(std::io::Error::other)?.to_le_bytes();
-        self.0.write_all(&[&[kind][..], &length, bytes].concat())
+        self.0.write_all(&wire::frame(kind, bytes))
     }
 }
 
@@ -156,13 +154,10 @@ fn read_frames(mut from: impl Read, mut to: impl FnMut(Event) -> bool) -> Result
     loop {
         let mut head = [0; 5];
         from.read_exact(&mut head).context(|| "the device closed the connection".into())?;
-        let length = u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize;
-        if length > LONGEST {
-            return Err(Error::new("the device sent something unknown"));
-        }
+        let (kind, length) = wire::frame_head(head)?;
         let mut body = vec![0; length];
         from.read_exact(&mut body)?;
-        let (event, last) = match head[0] {
+        let (event, last) = match kind {
             1 => (Event::Out(body), false),
             2 => (Event::Err(body), false),
             3 => (Event::Exit(body.first().map_or(0, |status| i32::from(*status))), true),

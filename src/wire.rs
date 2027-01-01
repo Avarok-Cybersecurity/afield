@@ -4,6 +4,7 @@
 //! frames of output and one last frame with the exit status.
 
 use crate::error::{Error, Result};
+use crate::prelude::*;
 
 /// Frame: bytes for or from standard input/output, by direction.
 pub const DATA: u8 = 1;

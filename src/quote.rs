@@ -1,5 +1,7 @@
 //! Words for a POSIX shell.
 
+use crate::prelude::*;
+
 /// `word` as one shell word.
 pub fn quote(word: &str) -> String {
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"_-./:=,+%@".contains(&byte);
