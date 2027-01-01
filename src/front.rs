@@ -2,7 +2,7 @@
 //! the devices connected, ignores Ctrl-C, and cleans up when the one in front is gone.
 //!
 //! The host's standard output carries the variables for cargo, each ended by a zero byte, with an
-//! empty one at the end. Its standard input stays open while cargo runs. [`DONE`] before the end of
+//! empty one at the end. Its standard input stays open while cargo runs. `done` before the end of
 //! it says that cargo ended by itself.
 
 use crate::error::{Context, Error, Result};
@@ -64,7 +64,7 @@ fn read_variables(from: impl Read) -> Result<Variables> {
     }
 }
 
-/// Write what [`read_variables`] reads.
+/// Write the variables for the front.
 pub fn write_variables(mut to: impl Write, variables: &[(String, String)]) -> Result<()> {
     for (name, value) in variables {
         write!(to, "{name}={value}\0")?;
