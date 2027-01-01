@@ -1,0 +1,50 @@
+[package]
+name = "cargo-afield"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Thomas Braun"]
+description = "Run a Rust project's tests, benches and programs on Android devices, SSH hosts and the iOS Simulator"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Avarok-Cybersecurity/afield"
+homepage = "https://afield.avarok.net"
+readme = "README.md"
+keywords = ["android", "testing", "cross-compile", "cargo-subcommand", "nextest"]
+categories = ["development-tools::cargo-plugins", "development-tools::testing", "command-line-utilities"]
+include = ["/src", "/Cargo.toml", "/Cargo.lock", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/NOTICE", "/assets/mark*.svg"]
+
+[lib]
+name = "afield"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cargo-afield"
+path = "src/main.rs"
+
+# Every direct dependency is pinned to one version; Cargo.lock pins the rest.
+[dependencies]
+bytes = "=1.12.2"
+rsadb = { version = "=0.1.1", default-features = false, features = ["usb", "tcp", "host-client"] }
+tokio = { version = "=1.55.1", features = ["rt-multi-thread", "sync", "net", "io-util", "time", "macros", "fs", "process", "signal"] }
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+
+[dev-dependencies]
+proptest = "=1.12.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
