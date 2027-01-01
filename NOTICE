@@ -11,6 +11,7 @@ cargo-dinghy is used, unmodified and downloaded at a pinned version, in two plac
 workspace runs in CI (scripts/dinghy-workspace.sh), and its program is timed by the benchmark
 (bench/run.mjs). Neither is part of a published build, and neither is committed here.
 
-Android devices are reached with the rsadb crate (MIT OR Apache-2.0), by the same author.
+With the optional feature `direct`, Android devices are reached through the rsadb crate (MIT OR
+Apache-2.0), by the same author.
 
 The brand assets under assets/ are afield's own.

@@ -1,9 +1,9 @@
 //! The configuration files: `afield.toml`, and `.dinghy.toml` with the same keys.
 
 use crate::error::{Context, Result};
+use crate::toml::{self, Table, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use toml::{Table, Value};
 
 /// The names looked for in every directory, first match first.
 pub const FILE_NAMES: [&str; 6] = [
@@ -82,7 +82,7 @@ fn text(table: &Table, key: &str) -> Option<String> {
 }
 
 fn texts(value: Option<&Value>) -> Vec<String> {
-    let list = value.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let list = value.and_then(Value::as_array).unwrap_or_default();
     list.iter().filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
@@ -123,7 +123,7 @@ fn ssh_device(table: &Table) -> Option<SshDevice> {
 
 fn test_data(name: &str, value: &Value, base: &Path) -> Option<TestData> {
     let (source, with_ignored) = match value {
-        Value::String(source) => (source.clone(), false),
+        Value::Text(source) => (source.clone(), false),
         Value::Table(table) => {
             (text(table, "source")?, table.get("copy_git_ignored").and_then(Value::as_bool).unwrap_or(false))
         }
@@ -135,7 +135,7 @@ fn test_data(name: &str, value: &Value, base: &Path) -> Option<TestData> {
 impl Config {
     /// Add what a file in `base` says, keeping everything already known.
     pub fn merge(&mut self, content: &str, base: &Path) -> Result<()> {
-        let root: Table = content.parse().context(|| "not a valid configuration file".into())?;
+        let root = toml::read(content)?;
         for (name, table) in tables(&root, "platforms") {
             self.platforms.entry(name.clone()).or_insert_with(|| platform(table, name, base));
             let without_effect = ["sysroot", "deb_multiarch"].iter().filter(|key| table.contains_key(**key));

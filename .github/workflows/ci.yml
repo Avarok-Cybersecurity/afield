@@ -35,6 +35,7 @@ jobs:
       - run: bash scripts/guards.sh
       - run: shellcheck scripts/*.sh
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --locked --features direct -- -D warnings
       - run: cargo doc --no-deps --locked
 
   test:
@@ -60,6 +61,7 @@ jobs:
         with:
           toolchain: "1.88.0"
       - run: cargo +1.88.0 build --locked
+      - run: cargo +1.88.0 build --locked --features direct
 
   android:
     name: Android emulators, and cargo-dinghy's test workspace
@@ -80,6 +82,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: cargo test --locked --no-run
+      - run: cargo test --locked --no-run --features direct
       - run: scripts/emulator.sh scripts/on-emulators.sh
         env:
           COUNT: 2

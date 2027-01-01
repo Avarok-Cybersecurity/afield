@@ -1,7 +1,7 @@
 # cargo-deny configuration. CI runs it on every push and pull request.
 
 [graph]
-all-features = true
+all-features = true # the feature `direct` too
 exclude-dev = true
 
 [advisories]

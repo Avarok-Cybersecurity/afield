@@ -86,7 +86,7 @@ pub struct Package {
 
 impl Package {
     /// Look at what the device has, and send the package's own files.
-    pub async fn open(
+    pub fn open(
         device: &Shell,
         dir: String,
         record_file: PathBuf,
@@ -94,7 +94,7 @@ impl Package {
         totals: &Totals,
     ) -> Result<Self> {
         let quoted = quote(&dir);
-        let listing = device.output(&format!("mkdir -p {quoted} && cd {quoted} && {}", plan::LIST)).await?;
+        let listing = device.output(&format!("mkdir -p {quoted} && cd {quoted} && {}", plan::LIST))?;
         let record = std::fs::read_to_string(&record_file).unwrap_or_default();
         let mut package = Self {
             dir,
@@ -106,11 +106,11 @@ impl Package {
             counted: HashSet::new(),
         };
         let owned = |path: &str| !path.starts_with(PROGRAM) && !path.starts_with(LIBRARIES);
-        package.bring(device, own, owned, totals).await?;
+        package.bring(device, own, owned, totals)?;
         Ok(package)
     }
 
-    async fn bring(
+    fn bring(
         &mut self,
         device: &Shell,
         files: &[LocalFile],
@@ -125,10 +125,10 @@ impl Package {
         }
         for batch in plan.remove.chunks(200) {
             let paths: Vec<String> = batch.iter().map(|path| quote(&format!("./{path}"))).collect();
-            device.output(&format!("cd {} && rm -f {}", quote(&self.dir), paths.join(" "))).await?;
+            device.output(&format!("cd {} && rm -f {}", quote(&self.dir), paths.join(" ")))?;
         }
         if !plan.send.is_empty() {
-            device.send(&self.dir, &plan.send).await?;
+            device.send(&self.dir, &plan.send)?;
         }
         for path in &plan.remove {
             self.remote.remove(path);
@@ -148,7 +148,7 @@ impl Package {
     }
 
     /// Send a program with its libraries and other files. Returns whether it has libraries here.
-    pub async fn bring_program(
+    pub fn bring_program(
         &mut self,
         device: &Shell,
         program: LocalFile,
@@ -172,7 +172,7 @@ impl Package {
         let any = !libraries.is_empty();
         others.extend(libraries);
         others.push(LocalFile { executable: true, ..program });
-        self.bring(device, &others, |_| false, totals).await?;
+        self.bring(device, &others, |_| false, totals)?;
         Ok(any)
     }
 

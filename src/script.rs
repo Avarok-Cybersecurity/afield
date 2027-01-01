@@ -45,8 +45,8 @@ pub fn launch(launch: &Launch<'_>) -> String {
 /// the device made one, else the shell and its children.
 pub fn stop(process: u32) -> String {
     format!(
-        "kill -KILL -- -{process} 2>/dev/null || {{ \
-         for child in $(ps -A -o PID= -o PPID= 2>/dev/null | while read p q; do [ \"$q\" = {process} ] && echo $p; done); \
+        "kill -s KILL -- -{process} 2>/dev/null || {{ \
+         for child in $(ps -A -o pid= -o ppid= 2>/dev/null | while read p q; do [ \"$q\" = {process} ] && echo $p; done); \
          do kill -KILL $child; done; kill -KILL {process}; }} 2>/dev/null; true"
     )
 }
@@ -85,6 +85,32 @@ mod tests {
         assert_eq!(first.push(b"12"), (&b""[..], None));
         assert_eq!(first.push(b"3\nout\nput"), (&b"out\nput"[..], Some(123)));
         assert_eq!(first.push(b"4\n"), (&b"4\n"[..], None));
+    }
+
+    /// As a group of its own, as most devices start it, and without one.
+    #[cfg(unix)]
+    #[test]
+    fn every_shell_stops_it_with_its_children() {
+        use std::os::unix::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+        let has = |shell: &&&str| Command::new(shell).args(["-c", "exit"]).status().is_ok();
+        for shell in ["sh", "dash", "bash", "mksh", "ash"].iter().filter(has) {
+            for own_group in [true, false] {
+                let mut command = Command::new("sh");
+                command.args(["-c", "sleep 60; exit 3"]).stdout(Stdio::piped());
+                if own_group {
+                    command.process_group(0);
+                }
+                let mut program = command.spawn().unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                assert!(Command::new(shell).args(["-c", &stop(program.id())]).status().unwrap().success());
+                // The output ends only when the child, which holds it too, has ended.
+                let mut rest = String::new();
+                let mut output = program.stdout.take().unwrap();
+                std::io::Read::read_to_string(&mut output, &mut rest).unwrap();
+                assert_eq!(program.wait().unwrap().code(), None, "{shell}, {own_group}");
+            }
+        }
     }
 
     #[cfg(unix)]

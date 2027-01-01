@@ -2,8 +2,8 @@
 
 use crate::cli::Options;
 use crate::config::{Config, SshDevice};
-use crate::device::adb::{self, Found};
-use crate::device::{Shell, android::Android, simulator, ssh::Ssh};
+use crate::device::adb::{self, Found, Route};
+use crate::device::{Shell, simulator, ssh::Ssh};
 use crate::error::{Error, Result};
 use crate::session::engine::{Engine, Kind};
 use crate::toolchain::{self, Build, Choice};
@@ -86,9 +86,36 @@ fn engine(name: String, kind: Kind, build: Build, root: String) -> Engine {
     Engine { name, kind, build, root, totals, busy, packages }
 }
 
-async fn android(link: adb::Link, name: String, choice: &Choice) -> Result<Engine> {
-    let device = Android::new(link).await?;
-    let target = agree(choice.target.as_deref(), &device.targets().await?, &name)?;
+/// What is connected: to the adb server; without one and with the feature `direct`, to this computer.
+pub fn connected() -> Result<Vec<Found>> {
+    #[cfg(feature = "direct")]
+    if !adb::is_running() {
+        return crate::device::direct::list();
+    }
+    adb::list()
+}
+
+fn dial(found: &Found) -> Result<Shell> {
+    #[cfg(feature = "direct")]
+    if found.route != Route::Server || !adb::is_running() {
+        return Ok(Shell::Direct(crate::device::direct::Device::connect(found)?));
+    }
+    Ok(Shell::Adb(adb::Device::new(&found.serial)?))
+}
+
+/// A device at `host:port`.
+fn at(endpoint: &str) -> Result<Found> {
+    if cfg!(not(feature = "direct")) || adb::is_running() {
+        adb::connect(endpoint)?;
+    }
+    Ok(Found { serial: endpoint.to_owned(), state: "device".to_owned(), route: Route::Server })
+}
+
+fn android(found: &Found, choice: &Choice) -> Result<Engine> {
+    let name = found.serial.clone();
+    let device = dial(found)?;
+    let offered = target::from_abi_list(&device.output("getprop ro.product.cpu.abilist")?);
+    let target = agree(choice.target.as_deref(), &offered, &name)?;
     let build = if choice.platform.as_ref().is_some_and(|platform| platform.toolchain.is_some()) {
         toolchain::configured(&target, &choice.platform.clone().unwrap_or_default())?
     } else {
@@ -99,7 +126,7 @@ async fn android(link: adb::Link, name: String, choice: &Choice) -> Result<Engin
         build.library_dirs.extend(platform.library_dirs);
         build
     };
-    let kind = Kind::Shell(Shell::Android(device), SshDevice::default());
+    let kind = Kind::Shell(device, SshDevice::default());
     Ok(engine(name, kind, build, ANDROID_ROOT.to_owned()))
 }
 
@@ -107,46 +134,40 @@ async fn android(link: adb::Link, name: String, choice: &Choice) -> Result<Engin
 const OWN_DIRECTORY: &str = "dir=/tmp/afield-$(id -u); mkdir -m 700 \"$dir\" 2>/dev/null; \
     [ -O \"$dir\" ] && [ ! -L \"$dir\" ] && echo \"$dir\"";
 
-async fn ssh(
-    name: String,
-    device: SshDevice,
-    choice: &Choice,
-    config: &Config,
-    scratch: &Path,
-) -> Result<Engine> {
+fn ssh(name: String, device: SshDevice, choice: &Choice, config: &Config, scratch: &Path) -> Result<Engine> {
     let socket = scratch.join(format!("c{:08x}", crate::session::package::hash(&name) >> 32));
-    let shell = Shell::Ssh(Ssh::connect(&device, socket).await?);
+    let shell = Shell::Ssh(Ssh::connect(&device, socket)?);
     let platform = device.platform.as_ref().and_then(|name| config.platforms.get(name));
     let platform = choice.platform.as_ref().or(platform).cloned().unwrap_or_default();
     let asked = choice.target.clone().or(platform.target.clone()).or(device.target.clone());
     let target = match asked {
         Some(target) => target,
-        None => target::from_probe(&shell.output(target::PROBE).await?)
+        None => target::from_probe(&shell.output(target::PROBE)?)
             .ok_or_else(|| Error::new(format!("cannot tell the Rust target of {name}; give it with -p")))?,
     };
     let root = match &device.path {
         Some(path) => format!("{}/afield", path.trim_end_matches('/')),
-        None => shell.output(OWN_DIRECTORY).await?.trim().to_owned(),
+        None => shell.output(OWN_DIRECTORY)?.trim().to_owned(),
     };
     let build = toolchain::configured(&target, &platform)?;
     Ok(engine(name, Kind::Shell(shell, device), build, root))
 }
 
-async fn simulated(which: Option<&str>, scratch: &Path) -> Result<Engine> {
-    let booted = simulator::list().await?;
+fn simulated(which: Option<&str>, scratch: &Path) -> Result<Engine> {
+    let booted = simulator::list()?;
     let fits = |device: &&simulator::Simulator| {
         which.is_none_or(|which| device.name == which || device.udid == which)
     };
     let device = booted.iter().find(fits).cloned();
     let device = device.ok_or_else(|| Error::new("no such Simulator is booted; see xcrun simctl boot"))?;
     let target = simulator::target().to_owned();
-    let launcher = simulator::launcher(scratch, &target).await?;
+    let launcher = simulator::launcher(scratch, &target)?;
     let build = Build { target, ..Build::default() };
     Ok(engine(device.name.clone(), Kind::Simulator(device, launcher), build, String::new()))
 }
 
 /// Connect every device the options ask for.
-pub async fn connect(
+pub fn connect(
     options: &Options,
     config: &Config,
     cargo_target: Option<&str>,
@@ -159,25 +180,19 @@ pub async fn connect(
     choice.target = cargo_target.map(str::to_owned).or(choice.target);
     let mut engines = Vec::new();
     if options.devices.is_empty() {
-        for found in default_devices(&adb::list().await?, options.all)? {
-            engines.push(android(adb::connect(&found).await?, found.serial, &choice).await?);
+        for found in default_devices(&connected()?, options.all)? {
+            engines.push(android(&found, &choice)?);
         }
     }
     for text in &options.devices {
         engines.push(match name(text, config) {
-            Named::Ssh(name, device) => ssh(name, device, &choice, config, scratch).await?,
-            Named::Simulator(which) => simulated(which.as_deref(), scratch).await?,
+            Named::Ssh(name, device) => ssh(name, device, &choice, config, scratch)?,
+            Named::Simulator(which) => simulated(which.as_deref(), scratch)?,
             Named::Serial(serial) => {
-                let list = adb::list().await?;
-                let found = pick(&serial, &list);
-                match found {
-                    Err(_) if serial.contains(':') => {
-                        android(adb::connect_tcp(&serial).await?, serial, &choice).await?
-                    }
-                    found => {
-                        let found = found?;
-                        android(adb::connect(found).await?, found.serial.clone(), &choice).await?
-                    }
+                let list = connected()?;
+                match pick(&serial, &list) {
+                    Err(_) if serial.contains(':') => android(&at(&serial)?, &choice)?,
+                    found => android(found?, &choice)?,
                 }
             }
         });
@@ -188,7 +203,6 @@ pub async fn connect(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::adb::Route;
 
     fn found(serial: &str, state: &str) -> Found {
         Found { serial: serial.into(), state: state.into(), route: Route::Server }

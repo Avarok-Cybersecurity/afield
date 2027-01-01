@@ -4,11 +4,12 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export AFIELD_TEST_DEVICE=emulator-5554
 cargo test --locked --test on_device --test with_tools -- --ignored --test-threads=1
-echo "== the same without the adb server: one connection that is ours"
+echo "== the same without the adb server, with the feature direct"
 adb kill-server
-AFIELD_TEST_DEVICE=127.0.0.1:5555 cargo test --locked --test on_device -- --ignored --test-threads=1
+AFIELD_TEST_DEVICE=127.0.0.1:5555 cargo test --locked --features direct --test on_device -- --ignored --test-threads=1
 adb start-server
-adb wait-for-device
+adb -s emulator-5554 wait-for-device
+adb -s emulator-5556 wait-for-device
 echo "== both emulators at once"
 cd tests/fixtures/kitchen
 said=$(cargo afield --all test --test files 2>&1) || { echo "$said"; exit 1; }

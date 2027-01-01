@@ -30,6 +30,7 @@ impl From<std::io::Error> for Error {
     }
 }
 
+#[cfg(feature = "direct")]
 impl From<rsadb::Error> for Error {
     fn from(error: rsadb::Error) -> Self {
         Self(format!("adb: {error}"))

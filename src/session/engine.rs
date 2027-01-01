@@ -1,11 +1,12 @@
 //! One device of a session, and everything done on it.
 
-use super::follow::follow;
+use super::caller::Caller;
+use super::follow::{Sink, follow};
 use super::package::{LIBRARIES, Package, Totals, directory_name, plain_name, program_path};
 use super::wire::Request;
 use crate::config::{self, Config, SshDevice};
+use crate::device::Shell;
 use crate::device::simulator::Simulator;
-use crate::device::{Event, Input, Shell};
 use crate::error::Result;
 use crate::files;
 use crate::plan::LocalFile;
@@ -14,9 +15,9 @@ use crate::script::{Launch, launch};
 use crate::toolchain::Build;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tokio::sync::{Mutex, mpsc};
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// What kind of device this is.
 #[derive(Debug)]
@@ -61,8 +62,11 @@ pub struct Engine {
     /// Programs running now.
     pub busy: AtomicU64,
     /// Packages seen so far.
-    pub packages: Mutex<HashMap<String, Arc<Mutex<Option<Package>>>>>,
+    pub packages: Mutex<HashMap<String, Slot>>,
 }
+
+/// A package once it has been looked at; its lock makes programs of one package wait for that.
+type Slot = Arc<Mutex<Option<Package>>>;
 
 /// A program that is in place.
 struct Ready {
@@ -104,11 +108,13 @@ fn arguments(request: &Request) -> Result<(Vec<String>, Vec<LocalFile>)> {
 }
 
 impl Engine {
-    async fn prepare(&self, device: &Shell, request: &Request, settings: &Settings) -> Result<Ready> {
+    fn prepare(&self, device: &Shell, request: &Request, settings: &Settings) -> Result<Ready> {
         let directory = Path::new(&request.directory);
         let name = directory_name(directory);
-        let slot = Arc::clone(self.packages.lock().await.entry(name.clone()).or_default());
-        let mut slot = slot.lock().await;
+        let slot = Arc::clone(
+            self.packages.lock().unwrap_or_else(PoisonError::into_inner).entry(name.clone()).or_default(),
+        );
+        let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
         let package = if let Some(package) = slot.as_mut() {
             package
         } else {
@@ -127,7 +133,7 @@ impl Engine {
             }
             let record = settings.cache.join(format!("{}-{name}", plain_name(&self.name)));
             let dir = format!("{}/{name}", self.root);
-            let mut package = Package::open(device, dir, record, &own, &self.totals).await?;
+            let mut package = Package::open(device, dir, record, &own, &self.totals)?;
             package.pull = config.pull;
             slot.insert(package)
         };
@@ -147,7 +153,7 @@ impl Engine {
         let dirs = request.library_dirs.iter().map(PathBuf::from);
         let dirs: Vec<PathBuf> = dirs.chain(self.build.library_dirs.iter().cloned()).collect();
         let (arguments, others) = arguments(request)?;
-        let libraries = package.bring_program(device, program, &dirs, others, &self.totals).await?;
+        let libraries = package.bring_program(device, program, &dirs, others, &self.totals)?;
         if once {
             package.forget(&path);
         }
@@ -155,13 +161,14 @@ impl Engine {
         Ok(Ready { dir, program: path, arguments, libraries, once, pull })
     }
 
-    /// Run one program. Output goes to `out`; when nobody takes it any more, the program is stopped.
-    pub async fn run(
+    /// Run one program. Output goes to `out`; when `caller` is gone, the program is stopped.
+    pub fn run(
         &self,
         request: &Request,
         settings: &Settings,
-        input: Option<mpsc::Receiver<Input>>,
-        out: &mpsc::Sender<Event>,
+        input: Option<Receiver<Option<Vec<u8>>>>,
+        caller: &Caller,
+        out: &mut Sink<'_>,
     ) -> Result<i32> {
         self.totals.runs.fetch_add(1, Ordering::Relaxed);
         let mut env = vec![("AFIELD".to_owned(), "1".to_owned()), ("DINGHY".to_owned(), "1".to_owned())];
@@ -174,11 +181,11 @@ impl Engine {
                     env.push(("LLVM_PROFILE_FILE".to_owned(), request.coverage.clone()));
                 }
                 let (dir, program) = (Path::new(&request.directory), Path::new(&request.program));
-                let process = simulator.start(launcher, dir, program, &request.arguments, &env)?;
-                return follow(process, input, out, &self.kind).await;
+                let start = |to| simulator.start(launcher, dir, program, &request.arguments, &env, to);
+                return follow(start, input, caller, out, &self.kind);
             }
         };
-        let ready = self.prepare(device, request, settings).await?;
+        let ready = self.prepare(device, request, settings)?;
         let coverage = super::results::Coverage::new(&request.coverage, &request.directory, &self.name);
         env.extend(coverage.iter().map(|coverage| coverage.variable(&ready.dir)));
         let script = launch(&Launch {
@@ -190,18 +197,17 @@ impl Engine {
             before: &ssh.before,
             after: &ssh.after,
         });
-        let process = device.start(&script).await?;
-        let status = follow(process, input, out, &self.kind).await?;
+        let status = follow(|to| device.start(&script, to), input, caller, out, &self.kind)?;
         if let Some(coverage) = coverage {
-            coverage.fetch(device, &ready.dir).await?;
+            coverage.fetch(device, &ready.dir)?;
         }
         for path in &ready.pull {
             let apart = settings.several.then_some(self.name.as_str());
-            super::results::pull(device, &ready.dir, path, Path::new(&request.directory), apart).await?;
+            super::results::pull(device, &ready.dir, path, Path::new(&request.directory), apart)?;
         }
         if ready.once {
             let parent = ready.program.rsplit_once('/').map_or("", |(parent, _)| parent);
-            device.output(&format!("rm -rf {}", quote(&format!("{}/{parent}", ready.dir)))).await?;
+            device.output(&format!("rm -rf {}", quote(&format!("{}/{parent}", ready.dir))))?;
         }
         Ok(status)
     }
