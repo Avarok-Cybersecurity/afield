@@ -106,7 +106,11 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<(Options, Ac
         }
         if !argument.starts_with('-') {
             let action = match argument.as_str() {
-                "runner" => Action::Runner(rest.collect()),
+                "runner" => {
+                    let mut words = rest.peekable();
+                    words.next_if_eq("--");
+                    Action::Runner(words.collect())
+                }
                 "devices" | "all-devices" => Action::Devices,
                 "clean" => Action::Clean,
                 "help" => Action::Help,
@@ -172,6 +176,7 @@ mod tests {
     fn own_commands_are_not_cargos() {
         assert_eq!(read("devices").unwrap().1, Action::Devices);
         assert_eq!(read("runner a b").unwrap().1, Action::Runner(vec!["a".into(), "b".into()]));
+        assert_eq!(read("runner -- a --").unwrap().1, Action::Runner(vec!["a".into(), "--".into()]));
         assert_eq!(read("").unwrap().1, Action::Help);
         assert_eq!(read("-V").unwrap().1, Action::Version);
     }

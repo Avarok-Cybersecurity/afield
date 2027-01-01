@@ -138,6 +138,8 @@ impl Config {
         let root: Table = content.parse().context(|| "not a valid configuration file".into())?;
         for (name, table) in tables(&root, "platforms") {
             self.platforms.entry(name.clone()).or_insert_with(|| platform(table, name, base));
+            let without_effect = ["sysroot", "deb_multiarch"].iter().filter(|key| table.contains_key(**key));
+            self.unsupported.extend(without_effect.map(|key| format!("platforms.{name}.{key}")));
         }
         for (name, table) in tables(&root, "ssh_devices") {
             let device = ssh_device(table)

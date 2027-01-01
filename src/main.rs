@@ -1,4 +1,5 @@
 //! `cargo afield`.
+#![forbid(unsafe_code)]
 
 use std::process::ExitCode;
 

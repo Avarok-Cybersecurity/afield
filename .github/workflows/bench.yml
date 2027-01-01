@@ -1,0 +1,42 @@
+name: Benchmarks
+
+# Times whole `cargo afield` and `cargo dinghy` commands on a runner that does nothing else, against
+# an Android emulator and against an SSH server on the same machine. Anyone can run it in a fork.
+# The results are an artifact; a pull request puts them into bench/results and updates the charts.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: x86_64-linux-android
+      - run: cargo install --locked --path .
+      - run: cargo install --locked cargo-dinghy@0.8.6 cargo-nextest@0.9.143
+      - name: Let this user start virtual machines
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: scripts/emulator.sh node bench/run.mjs --suite android --device emulator-5554 --out bench/results/android.jsonl --repeat 7
+      - run: sudo mkdir -p /run/sshd
+      - run: scripts/test-sshd.sh node bench/run.mjs --suite ssh --device board --out bench/results/ssh.jsonl --repeat 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results
+          path: bench/results/*.jsonl
+          if-no-files-found: error

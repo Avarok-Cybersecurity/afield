@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="afield">
+  <title>afield</title>
+  <path d="M16 48 L17 11" stroke="#8ad6a8" stroke-width="4"/>
+  <path d="M16 48 L41 23" stroke="#8ad6a8" stroke-width="4"/>
+  <path d="M16 48 L53 47" stroke="#8ad6a8" stroke-width="4"/>
+  <rect x="5" y="37" width="22" height="22" rx="4" fill="#8ad6a8"/>
+  <circle cx="17" cy="11" r="7" fill="#fdba74"/>
+  <circle cx="41" cy="23" r="7" fill="#fdba74"/>
+  <circle cx="53" cy="47" r="7" fill="#fdba74"/>
+</svg>

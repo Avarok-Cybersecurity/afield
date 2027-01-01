@@ -1,4 +1,3 @@
-
 use super::*;
 
 const DINGHY: &str = r#"
@@ -37,7 +36,8 @@ fn the_nearest_file_wins() {
     config.merge("[ssh_devices.a]\nhostname = 'near'", Path::new("/p/q")).unwrap();
     config.merge("[ssh_devices.a]\nhostname = 'far'\n[script_devices.s]\npath='x'", Path::new("/p")).unwrap();
     assert_eq!(config.ssh_devices["a"].host, "near");
-    assert_eq!(config.unsupported, ["script_devices"]);
+    config.merge("[platforms.p]\nsysroot = '/s'", Path::new("/")).unwrap();
+    assert_eq!(config.unsupported, ["script_devices", "platforms.p.sysroot"]);
 }
 
 #[test]

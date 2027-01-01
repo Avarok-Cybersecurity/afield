@@ -1,0 +1,15 @@
+name: Feature request
+description: A kind of device, a cargo subcommand or an option you need.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you need
+      description: The command you would like to type, and what it should do.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do today

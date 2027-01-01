@@ -2,6 +2,7 @@
 //! adb, any machine over SSH, or the iOS Simulator.
 //!
 //! This library is the program's inside, open for its tests; only the command line is stable.
+#![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::panic))]
 
 pub mod app;

@@ -1,0 +1,9 @@
+{
+  "name": "afield",
+  "accent": { "light": "#2f6b4a", "dark": "#8ad6a8" },
+  "brand": { "light": "#9a3412", "dark": "#fdba74" },
+  "mark": {
+    "light": { "home": "#2f6b4a", "field": "#9a3412" },
+    "dark": { "home": "#8ad6a8", "field": "#fdba74" }
+  }
+}

@@ -1,0 +1,7 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Avarok-Cybersecurity/afield/security/advisories/new
+    about: >-
+      Files written where they were not asked for, or a session others can reach. Please report
+      these privately. See SECURITY.md.

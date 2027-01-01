@@ -1,0 +1,31 @@
+name: Bug report
+description: A run that fails, hangs or differs from a run on the device itself.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command, what you expected, and the output with `-v`.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: "Android version and CPU, or the SSH host's operating system, or the Simulator's iOS."
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: This computer
+      description: Operating system, and how the device is connected (adb server, USB, network).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: cargo-afield version, and rustc --version
+    validations:
+      required: true

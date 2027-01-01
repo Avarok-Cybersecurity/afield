@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+type: software
+title: "afield"
+abstract: >-
+  Runs a Rust project's tests, benches and programs on Android devices, SSH hosts and the iOS
+  Simulator: a cargo subcommand with one connection per device that sends only what changed.
+authors:
+  - family-names: "Braun"
+    given-names: "Thomas"
+version: "0.1.0"
+date-released: "2026-12-31"
+license: "MIT OR Apache-2.0"
+repository-code: "https://github.com/Avarok-Cybersecurity/afield"
+url: "https://afield.avarok.net"
+keywords:
+  - "rust"
+  - "cargo"
+  - "android"
+  - "adb"
+  - "testing"
+  - "cross-compilation"

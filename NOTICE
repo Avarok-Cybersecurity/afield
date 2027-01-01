@@ -1,0 +1,16 @@
+afield is an independent implementation of running cargo's tests, benches and programs on other
+devices.
+
+It does the same work as cargo-dinghy (https://github.com/sonos/dinghy), which was there first and
+is licensed MIT OR Apache-2.0. Its source and documentation were read for the meaning of its
+configuration file (.dinghy.toml), its command line options and the directory layout that the
+dinghy-test crate expects, so that projects can use both. The code here was written for this
+project; none was copied. Thanks to Mathieu Poumeyrol, Sonos and dinghy's contributors.
+
+cargo-dinghy is used, unmodified and downloaded at a pinned version, in two places: its test
+workspace runs in CI (scripts/dinghy-workspace.sh), and its program is timed by the benchmark
+(bench/run.mjs). Neither is part of a published build, and neither is committed here.
+
+Android devices are reached with the rsadb crate (MIT OR Apache-2.0), by the same author.
+
+The brand assets under assets/ are afield's own.
